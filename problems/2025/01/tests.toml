@@ -1,0 +1,39 @@
+[test_01]
+part = 1
+input = """L68
+L30
+R48
+L5
+R60
+L55
+L1
+L99
+R14
+L82"""
+expected = 3
+
+[test_02]
+part = 2
+input = """L68
+L30
+R48
+L5
+R60
+L55
+L1
+L99
+R14
+L82"""
+expected = 6
+
+[test_02_one]
+part = 2
+input = """R1000"""
+expected = 10
+
+[test_02_1]
+part = 2
+input = """L50
+R100
+R200"""
+expected = 4

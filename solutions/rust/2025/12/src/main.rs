@@ -243,10 +243,9 @@ fn solve_pt1(input_data: &str, args: &[String]) -> i64 {
         let fast_accept_start = Instant::now();
         // fast accept: check if region is big enough to hold all shapes
         let to_place_amt = region.to_place.len();
-        let full_width = to_place_amt * 3; // each shape is 3 wide
-        let full_length = to_place_amt * 3; // each shape is 3 long
+        let max_shapes = (region.width / 3) * (region.length / 3);
 
-        if region.width >= full_width || region.length >= full_length {
+        if max_shapes >= to_place_amt {
             // region big enough to hold all shapes directly
             eprintln!("  fast accept: {:?}", fast_accept_start.elapsed());
             sum += 1;

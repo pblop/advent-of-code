@@ -47,8 +47,10 @@ if [ ! -f "${lang_file[$lang]}" ]; then
   exit 1
 fi
 
-for input in input*.txt; do
-  input_num="${input:5:1}"
-  echo "Running $input for input $input_num"
-  cat $input | ./"${lang_file[$lang]}" $input_num
+for i in {1..2}; do
+  input_num=$i
+  for input in input*.txt; do
+    echo "Running $input for part $input_num"
+    cat $input | ./"${lang_file[$lang]}" $input_num
+  done
 done
