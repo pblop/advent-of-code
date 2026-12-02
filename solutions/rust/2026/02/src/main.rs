@@ -40,7 +40,7 @@ fn wanted_char(frequencies: &mut HashMap<char, usize>, cur_char: char, cur_i: i6
     // 1 -> 1 0 5 4 3 2 
     // BUT I GUESS NOT.
     // Ah, maybe it's because when you're done with zeroes, you can go to ones
-    // and then twos? Ah, is this just an ordered list?
+    // and then twos? Ah, is this just an ordered list? because we start at 0.
     eprintln!("=> {cur_char} ({cur_i}). {order:?}");
 
     for i in order {
@@ -58,8 +58,41 @@ fn wanted_char(frequencies: &mut HashMap<char, usize>, cur_char: char, cur_i: i6
 }
 
 fn solve_pt2(input_data: &str, args: &[String]) -> i64 {
+    // here order is more of a "waypoint order"
     let order = "roygbv";
     let order_list: Vec<char> = order.chars().collect();
+
+    // THIS IS A CLEANER PART 2
+    // here order is more of an order in which to access the nums
+    let mut order_nums: Vec<usize> = (0..order_list.len()).rev().collect();
+    order_nums.rotate_right(1);
+
+    let mut input_list: Vec<char> = input_data.chars().collect();
+    input_list.sort_by(|a,b| {
+        let a_i = order.find(*a).unwrap();
+        let b_i = order.find(*b).unwrap();
+
+        let a_order = order_nums.iter().position(|x| *x == a_i).unwrap();
+        let b_order = order_nums.iter().position(|x| *x == b_i).unwrap();
+        a_order.cmp(&b_order)
+        // \/ this is a bit wrong. i thought find for vecs worked like for
+        // strings. it turns out it doesn't.
+        //order_nums.iter()
+        //    .find(order.find(*a).unwrap())
+        //    .unwrap()
+        //    .cmp(&order_nums.iter()
+        //        .find(order.find(*b).unwrap())
+        //        .unwrap()
+        //    )
+        //
+    }
+
+    );
+    eprintln!("{input_list:?}");
+
+    let new_input_data = input_list.into_iter().collect::<String>();
+    return solve_pt1(new_input_data.as_str(), args);
+    // THIS IS THE END OF THE CLEANER PART 2
 
     let mut remaining_chars = input_data.len();
     let mut frequencies: HashMap<char, usize> = HashMap::new();
