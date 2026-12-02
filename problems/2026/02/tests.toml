@@ -1,0 +1,39 @@
+[test_01]
+part = 1
+input = """obbvb"""
+expected = 16
+
+[test_01_a]
+part = 1
+input = """roygbv"""
+expected = 11
+
+[test_01_b]
+part = 1
+input = """vbgyor"""
+expected = 30
+
+[test_01_c]
+part = 1
+input = """vvvvvv"""
+expected = 35
+
+[test_02]
+part = 2
+input = """rybryb"""
+expected = 32
+
+[test_02_a]
+part = 2
+input = """vrvbvg"""
+expected = 33
+
+[test_02_b]
+part = 2
+input = """groovyyoyo"""
+expected = 55
+
+[test_02_c]
+part = 2
+input = """roygbvroygbvroygbv"""
+expected = 103
