@@ -448,6 +448,7 @@ fn solve_pt2(input_data: &str, args: &[String]) -> i64 {
         if !same {
             eprintln!("invalid");
             if ii % 2 == 0{
+                // untranspose + rotate
                 transpose_square(&mut square);
                 rotate_square(&mut square);
             } else {
@@ -455,13 +456,13 @@ fn solve_pt2(input_data: &str, args: &[String]) -> i64 {
             }
             continue;
         }
+        // this is good. we have the correct rotation. now we just have to apply the offset
         let (sx, sy) = find_coords(search, &square);
         eprintln!("search: {sx},{sy}");
 
         let (ox, oy) = offsets[0];
         eprintln!("{}, {}", sx + ox, sy+oy);
 
-        // this is good. we have the correct rotation. now we just have to apply the offset
         return -1;
     }
     -1
