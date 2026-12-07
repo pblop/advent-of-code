@@ -8,7 +8,7 @@ G is +0,-0 from H
 SHOVEL is between F and C
 F is at 9960,13817
 D is between E and B"""
-expected = 0
+expected = "10185,13797"
 
 [test_02]
 part = 2

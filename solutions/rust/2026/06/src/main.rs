@@ -258,7 +258,7 @@ fn solve_pt1(input_data: &str, args: &[String]) -> i64 {
     -1
 }
 
-fn solve_pt2(input_data: &str, args: &[String]) -> i64 {
+fn solve_pt2(input_data: &str, args: &[String]) -> String {
     let mut map: HashMap<Id, Vec<Id>> = HashMap::new();
     for line in input_data.split("\n") {
         let (id_str, connections_str) = line.split_once("-").unwrap();
@@ -461,11 +461,9 @@ fn solve_pt2(input_data: &str, args: &[String]) -> i64 {
         eprintln!("search: {sx},{sy}");
 
         let (ox, oy) = offsets[0];
-        eprintln!("{}, {}", sx + ox, sy+oy);
-
-        return -1;
+        return format!("{},{}", sx + ox, sy+oy);
     }
-    -1
+    "nothing".to_owned()
 }
 
 fn find_coords(id: Id, square: &Vec<Vec<Id>>) -> (i64, i64) {

@@ -1,9 +1,10 @@
 use std::env;
+use std::fmt::Display;
 use std::io::{self, Read};
 
-pub type SolveFunction = fn(&str, &[String]) -> i64;
+pub type SolveFunction<T> = fn(&str, &[String]) -> T;
 
-pub fn runner(part1_fn: SolveFunction, part2_fn: SolveFunction) {
+pub fn runner<A: Display, B: Display>(part1_fn: SolveFunction<A>, part2_fn: SolveFunction<B>) {
     let args: Vec<String> = env::args().collect();
 
     let part_n = args.get(1).expect("Part number (1 or 2) required");
@@ -17,9 +18,9 @@ pub fn runner(part1_fn: SolveFunction, part2_fn: SolveFunction) {
     let extra_args = if args.len() > 2 { &args[2..] } else { &[] };
 
     let result = if part_n == "1" {
-        part1_fn(input_data, extra_args)
+        part1_fn(input_data, extra_args).to_string()
     } else {
-        part2_fn(input_data, extra_args)
+        part2_fn(input_data, extra_args).to_string()
     };
 
     println!("{}", result);

@@ -74,11 +74,10 @@ fn find_position<'a>(name: &'a str, inputmap: &mut HashMap<&'a str, LightInfo<'a
     }
 }
 
-fn solve_pt1(input_data: &str, args: &[String]) -> i64 {
+fn solve_pt1(input_data: &str, args: &[String]) -> String {
     let mut inputmap = parseinput(input_data);
     let pos = find_position("SHOVEL", &mut inputmap);
-    eprintln!("{pos:?}");
-    -1
+    format!("{},{}",pos.0,pos.1)
 }
 
 
@@ -292,7 +291,7 @@ fn find_infoequations<'a>(inputmap: &mut HashMap<&'a str, HashSet<LightInfo<'a>>
 
     set
 }
-fn solve_pt2(input_data: &str, args: &[String]) -> i64 {
+fn solve_pt2(input_data: &str, args: &[String]) -> String {
     let mut inputmap = parseinput2(input_data);
 
     while let solved = solve_all_possible(&mut inputmap) && solved != 0 {
@@ -356,7 +355,7 @@ fn solve_pt2(input_data: &str, args: &[String]) -> i64 {
             eprintln!("found solution: ");
             let xX = named_vars[&format!("x_X")];
             let yX = named_vars[&format!("y_X")];
-            println!("{},{}", solution.value(xX), solution.value(yX));
+            return format!("{},{}", solution.value(xX), solution.value(yX));
         }
         Err(e) => {
             eprintln!("error: {e}");
@@ -368,7 +367,7 @@ fn solve_pt2(input_data: &str, args: &[String]) -> i64 {
     //}
     ////let pos = find_position2("X", &mut inputmap);
     //eprintln!("{pos:?}");
-    -1
+    "nothing".to_owned()
 }
 
 fn main() {

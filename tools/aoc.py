@@ -130,7 +130,7 @@ def start(lang: str, year: int, day: int):
 
 def run_day(
   lang: str, year: int, day: int, part: int, input_text: str
-) -> tuple[int, str, float]:
+) -> tuple[int | str, str, float]:
   solution_folder = Path(f"./solutions/{lang}/{year}/{day:02}")
   if not solution_folder.exists():
     print(f"Error: Solution folder ({solution_folder}) not found")
@@ -184,10 +184,13 @@ def run_day(
 
   if stdout != -1:
     text = stdout.splitlines()[-1]
-    num = int(text)
+    try:
+      result = int(text)
+    except ValueError:
+      result = text
   else:
-    num = -1
-  return num, stderr, end_time - start_time
+    result = -1
+  return result, stderr, end_time - start_time
 
 
 def do_test(
