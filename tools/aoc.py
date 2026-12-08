@@ -182,14 +182,14 @@ def run_day(
     stdout = -1
     stderr = p.stderr.strip()
 
-  if stdout != -1:
+  if stdout != -1 and len(stdout) != 0:
     text = stdout.splitlines()[-1]
     try:
       result = int(text)
     except ValueError:
       result = text
   else:
-    result = -1
+    result = "nothing?...."
   return result, stderr, end_time - start_time
 
 

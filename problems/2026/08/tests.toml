@@ -1,0 +1,20 @@
+[test_01]
+part = 1
+input = """Seed: abcde
+Password start: 60
+Password length: 8 """
+expected = "dceacbed"
+
+[test_01_a]
+part = 1
+input = """Seed: 0123456789
+Password start: 60
+Password length: 8 """
+expected = "dceacbed"
+
+[test_02]
+part = 2
+input = """Seed: abcde
+Password start: 60
+Password length: 8 """
+expected = "edebcaac"
