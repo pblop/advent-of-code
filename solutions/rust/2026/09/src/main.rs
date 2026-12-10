@@ -231,13 +231,7 @@ enum CycleSolution {
     Nothing,
     Solution
 }
-fn is_cycle(grid: &Grid, num_empty: usize, ordered_vertices: &Vec<Vec2>, numbered_vertices: &Vec<Vec<i64>>,
-    adj: &mut Vec<Vec<usize>>) ->CycleSolution{
-    //let num_vertices = grid.len() * grid.len() - num_empty;
-    let num_vertices = ordered_vertices.len();
-    assert_eq!(num_vertices, grid.len() * grid.len() - num_empty);
-
-
+fn fill_adjacency_matrix(grid: &Grid, ordered_vertices: &Vec<Vec2>, numbered_vertices: &Vec<Vec<i64>>, adj: &mut Vec<Vec<usize>>) {
     // let's fill the adjacency matrix
     for i in 0..ordered_vertices.len() {
         let (x,y) = ordered_vertices[i];
@@ -272,6 +266,52 @@ fn is_cycle(grid: &Grid, num_empty: usize, ordered_vertices: &Vec<Vec2>, numbere
         }
         adj[i].sort();
     }
+}
+fn update_adjacency_matrix(grid: &Grid, ordered_vertices: &Vec<Vec2>, 
+    numbered_vertices: &Vec<Vec<i64>>, adj: &mut Vec<Vec<usize>>, current: Vec2) {
+    // given a current, we only need to update its adjacency row.
+    let (x,y) = current;
+    let i = numbered_vertices[y][x] as usize;
+
+    macro_rules! above { () => { (x,y-1) }; }
+    macro_rules! below { () => { (x,y+1) }; }
+    macro_rules! left  { () => { (x-1,y) }; }
+    macro_rules! right { () => { (x+1,y) }; }
+
+    let connected = match grid[y][x] {
+        '-' => (left!() , right!()),
+        '|' => (above!(), below!()),
+        'F' => (below!(), right!()),
+        '7' => (below!(), left!()),
+        'L' => (above!(), right!()),
+        'J' => (above!(), left!()),
+        _ => return,
+    };
+    let (con0x, con0y) = connected.0;
+    let con0i = numbered_vertices[con0y][con0x];
+    let (con1x, con1y) = connected.1;
+    let con1i = numbered_vertices[con1y][con1x];
+    if con0i < 0 || con1i < 0 {
+        panic!("connected 0 or connected 1 not in numbered_vertices");
+    }
+
+    adj[i].clear();
+    if grid[con0y][con0x] != '.' {
+        adj[i].push(con0i as usize);
+    }
+    if grid[con1y][con1x] != '.' {
+        adj[i].push(con1i as usize);
+    }
+    adj[i].sort();
+}
+
+fn is_cycle(grid: &Grid, num_empty: usize, ordered_vertices: &Vec<Vec2>, numbered_vertices: &Vec<Vec<i64>>,
+    adj: &mut Vec<Vec<usize>>) ->CycleSolution{
+    //let num_vertices = grid.len() * grid.len() - num_empty;
+    let num_vertices = ordered_vertices.len();
+    assert_eq!(num_vertices, grid.len() * grid.len() - num_empty);
+
+
     //eprintln!("{adj:?}");
 
     let mut visited = vec![false; num_vertices];
@@ -433,7 +473,9 @@ fn iterate_possibilities(grid: &mut Grid, poss_for: &HashMap<Vec2, Vec<char>>,
     if depth >= sorted_search_space.len() {
         // we reached the end of the searching space
         let is_solution = if let CycleSolution::Solution = cycley_grid {true} else {false};
-        eprintln!("{:>tab$}({depth}) possible result: {}!!", "", is_solution, tab=depth);
+        if is_solution {
+            eprintln!("{:>tab$}({depth}) possible result: {}!!", "", is_solution, tab=depth);
+        }
         return is_solution;
     }
     if let CycleSolution::Cycle = cycley_grid {
@@ -456,6 +498,7 @@ fn iterate_possibilities(grid: &mut Grid, poss_for: &HashMap<Vec2, Vec<char>>,
         // and seeing the possibilities inside everything else. if at some point
         // further down, we get a None, we know we weren't right
         grid[y][x] = *pos;
+        update_adjacency_matrix(grid, ordered_vertices, numbered_vertices, adj, current);
 
         // we don't need a new pos_for if we check the result if we have one.
         let new_poss_for = generate_possibilities(grid);
@@ -547,6 +590,7 @@ fn solve_pt2(input_data: &str, args: &[String]) -> i64 {
     sorted_search.sort();
     eprintln!("sorted search: {sorted_search:?}");
     let mut adj: Vec<Vec<usize>> = vec![Vec::new(); ordered_vertices.len()];
+    fill_adjacency_matrix(&grid, &ordered_vertices, &numbered_vertices, &mut adj);
     let result = iterate_possibilities(&mut grid, &poss_for, &sorted_search, 0, 
         num_empty, &ordered_vertices, &numbered_vertices, &mut adj);
     if !result {
