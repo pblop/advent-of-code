@@ -231,10 +231,11 @@ enum CycleSolution {
     Nothing,
     Solution
 }
-fn is_cycle(grid: &Grid, num_empty: usize, ordered_vertices: &Vec<Vec2>, numbered_vertices: &Vec<Vec<i64>>) ->CycleSolution{
-    let num_vertices = grid.len() * grid.len() - num_empty;
-    assert_eq!(num_vertices, ordered_vertices.len());
-    let mut adj = vec![Vec::new(); num_vertices];
+fn is_cycle(grid: &Grid, num_empty: usize, ordered_vertices: &Vec<Vec2>, numbered_vertices: &Vec<Vec<i64>>,
+    adj: &mut Vec<Vec<usize>>) ->CycleSolution{
+    //let num_vertices = grid.len() * grid.len() - num_empty;
+    let num_vertices = ordered_vertices.len();
+    assert_eq!(num_vertices, grid.len() * grid.len() - num_empty);
 
 
     // let's fill the adjacency matrix
@@ -262,6 +263,7 @@ fn is_cycle(grid: &Grid, num_empty: usize, ordered_vertices: &Vec<Vec2>, numbere
             panic!("connected 0 or connected 1 not in numbered_vertices");
         }
 
+        adj[i].clear();
         if grid[con0y][con0x] != '.' {
             adj[i].push(con0i as usize);
         }
@@ -421,12 +423,13 @@ fn dfs_cycle(v: usize, adj: &Vec<Vec<usize>>, visited: &mut Vec<bool>, parent: i
 const DEPTH_LIMIT_DEBUG: usize = 10;
 fn iterate_possibilities(grid: &mut Grid, poss_for: &HashMap<Vec2, Vec<char>>, 
     sorted_search_space: &Vec<Vec2>, depth: usize, num_empty: usize, 
-    ordered_vertices: &Vec<Vec2>, numbered_vertices: &Vec<Vec<i64>>) -> bool {
+    ordered_vertices: &Vec<Vec2>, numbered_vertices: &Vec<Vec<i64>>,
+    adj: &mut Vec<Vec<usize>>) -> bool {
 
     if depth < DEPTH_LIMIT_DEBUG {
         draw_2d_vec_formatted(grid);
     }
-    let cycley_grid = is_cycle(grid, num_empty, ordered_vertices, numbered_vertices);
+    let cycley_grid = is_cycle(grid, num_empty, ordered_vertices, numbered_vertices, adj);
     if depth >= sorted_search_space.len() {
         // we reached the end of the searching space
         let is_solution = if let CycleSolution::Solution = cycley_grid {true} else {false};
@@ -439,10 +442,10 @@ fn iterate_possibilities(grid: &mut Grid, poss_for: &HashMap<Vec2, Vec<char>>,
     }
 
     let current = sorted_search_space[depth];
-    if !poss_for.contains_key(&current) {
-        panic!("this shouldn't happen");
-        return false;
-    }
+    //if !poss_for.contains_key(&current) {
+    //    panic!("this shouldn't happen");
+    //    return false;
+    //}
 
     let (x,y) = current;
     if depth < DEPTH_LIMIT_DEBUG {
@@ -463,7 +466,8 @@ fn iterate_possibilities(grid: &mut Grid, poss_for: &HashMap<Vec2, Vec<char>>,
 
         // we check it (that means checking everything else after it).
         let res = iterate_possibilities(grid, &new_poss_for, sorted_search_space, 
-            depth+1, num_empty, ordered_vertices, numbered_vertices);
+        //let res = iterate_possibilities(grid, &new_poss_for, sorted_search_space, 
+            depth+1, num_empty, ordered_vertices, numbered_vertices, adj);
 
         if res == false { // backtrack
             if depth < DEPTH_LIMIT_DEBUG {
@@ -542,8 +546,9 @@ fn solve_pt2(input_data: &str, args: &[String]) -> i64 {
     let mut sorted_search = poss_for.keys().map(|x| *x).collect::<Vec<Vec2>>();
     sorted_search.sort();
     eprintln!("sorted search: {sorted_search:?}");
+    let mut adj: Vec<Vec<usize>> = vec![Vec::new(); ordered_vertices.len()];
     let result = iterate_possibilities(&mut grid, &poss_for, &sorted_search, 0, 
-        num_empty, &ordered_vertices, &numbered_vertices);
+        num_empty, &ordered_vertices, &numbered_vertices, &mut adj);
     if !result {
         eprintln!("we couldn't find anything :(");
     }
