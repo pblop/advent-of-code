@@ -220,6 +220,62 @@ fn generate_possibilities(grid: &Grid) -> HashMap<Vec2, Vec<char>> {
     poss_for
 }
 
+fn calc_possibilities_for(grid: &Grid, poss_for: &mut HashMap<Vec2, Vec<char>>, pos: Vec2) {
+    let (x,y) = pos;
+    if grid[y][x] != '.' {
+        return;
+    }
+
+    let top = grid.at_top(x,y);
+    let bot  = grid.at_bot(x,y);
+    let left = grid.at_left(x, y);
+    let right = grid.at_right(x, y);
+
+    // can connect to top? bottom? left? right?
+    let cc_top =   top   == '|' || top   == 'F' || top   == '7' || top   == '.';
+    let cc_bot =   bot   == '|' || bot   == 'L' || bot   == 'J' || bot   == '.';
+    let cc_left =  left  == '-' || left  == 'F' || left  == 'L' || left  == '.';
+    let cc_right = right == '-' || right == '7' || right == 'J' || right == '.';
+
+    // is connected to 
+    let is_top =   top   == '|' || top   == 'F' || top   == '7';
+    let is_bot =   bot   == '|' || bot   == 'L' || bot   == 'J';
+    let is_left =  left  == '-' || left  == 'F' || left  == 'L';
+    let is_right = right == '-' || right == '7' || right == 'J';
+
+    let count_possible_connections = cc_top as u32 + cc_bot as u32 + cc_left as u32 + cc_right as u32;
+    let count_real_connections = is_top as u32 + is_bot as u32 + is_left as u32 + is_right as u32;
+
+    let mut possibilities = Vec::new();
+    if cc_top   && cc_bot   && !is_left  && !is_right { possibilities.push('|'); } // vertical trace
+    if cc_right && cc_left  && !is_top   && !is_bot   { possibilities.push('-'); } // horizontal trace
+    if cc_right && cc_bot   && !is_left  && !is_top   { possibilities.push('F'); } // below, right
+    if cc_top   && cc_right && !is_left  && !is_bot   { possibilities.push('L'); } // above, right
+    if cc_left  && cc_bot   && !is_right && !is_top   { possibilities.push('7'); } // above, right
+    if cc_top   && cc_left  && !is_right && !is_bot   { possibilities.push('J'); } // above, left
+    //eprintln!("{x},{y} = {}", possibilities.len());
+    poss_for.insert((x,y), possibilities);
+}
+fn update_possibilities(grid: &Grid, poss_for: &mut HashMap<Vec2, Vec<char>>, current: Vec2) {
+    // we changed 'current'.
+    // we only need to recompute the possibilities of the four touching nodes.
+    // we could be smarter than this and only update exactly what needs to be updated, but i think
+    // most of the speed gain will be captured by this.
+    let (x,y) = current;
+    if y != 0 {
+        calc_possibilities_for(grid, poss_for, (x,y-1));
+    }
+    if y != grid.len()-1 {
+        calc_possibilities_for(grid, poss_for, (x,y+1));
+    }
+    if x != 0 {
+        calc_possibilities_for(grid, poss_for, (x-1,y));
+    }
+    if x != grid[0].len()-1 {
+        calc_possibilities_for(grid, poss_for, (x+1,y));
+    }
+}
+
 fn draw_2d_vec_any<T : Display>(v: &Vec<Vec<T>>) {
     for line in v {
         eprintln!("{}", line.iter().fold("".to_owned(), |acc, e| format!("{acc}{e}")));
@@ -257,7 +313,8 @@ fn update_adjacency_matrix_surrounding(grid: &Grid, numbered_vertices: &Vec<Vec<
         update_adjacency_matrix(grid, numbered_vertices, adj, (x, y+1));
     }
 }
-fn update_adjacency_matrix(grid: &Grid, numbered_vertices: &Vec<Vec<i64>>, adj: &mut Vec<Vec<usize>>, current: Vec2) {
+fn update_adjacency_matrix(grid: &Grid, 
+    numbered_vertices: &Vec<Vec<i64>>, adj: &mut Vec<Vec<usize>>, current: Vec2) {
     // given a current, we only need to update its adjacency row.
     let (x,y) = current;
     let i = numbered_vertices[y][x] as usize;
@@ -472,7 +529,7 @@ fn dfs_cycle(v: usize, adj: &Vec<Vec<usize>>, visited: &mut Vec<bool>, parent: i
 //}
 
 const DEPTH_LIMIT_DEBUG: usize = 10;
-fn iterate_possibilities(grid: &mut Grid, poss_for: &HashMap<Vec2, Vec<char>>, 
+fn iterate_possibilities(grid: &mut Grid, poss_for: &mut HashMap<Vec2, Vec<char>>, 
     sorted_search_space: &Vec<Vec2>, depth: usize, num_empty: usize, 
     ordered_vertices: &Vec<Vec2>, numbered_vertices: &Vec<Vec<i64>>,
     adj: &mut Vec<Vec<usize>>) -> bool {
@@ -504,25 +561,27 @@ fn iterate_possibilities(grid: &mut Grid, poss_for: &HashMap<Vec2, Vec<char>>,
     if depth < DEPTH_LIMIT_DEBUG {
         eprintln!("{:>tab$}({depth}) {x},{y} in {:?}", "", &poss_for[&current], tab=depth);
     }
-    for pos in &poss_for[&current] {
+    let possibilities = poss_for[&current].clone();
+    for pos in possibilities {
         // trying this means: setting that grid position to the thing we're trying,
         // and seeing the possibilities inside everything else. if at some point
         // further down, we get a None, we know we weren't right
-        grid[y][x] = *pos;
-        eprintln!("just changed {x},{y} to {}", *pos);
+        grid[y][x] = pos;
+        //eprintln!("just changed {x},{y} to {}", pos);
         update_adjacency_matrix_surrounding(grid, numbered_vertices, adj, current);
         //compare_adj(grid, num_empty, ordered_vertices, numbered_vertices, adj);
+        update_possibilities(grid, poss_for, current);
 
         // we don't need a new pos_for if we check the result if we have one.
-        let new_poss_for = generate_possibilities(grid);
+        //let new_poss_for = generate_possibilities(grid);
         if depth < DEPTH_LIMIT_DEBUG {
-            eprintln!("{:>tab$}({depth}) trying {x},{y} = {}. now poss_for has {} elems.", "", *pos, new_poss_for.len(), tab=depth);
+            eprintln!("{:>tab$}({depth}) trying {x},{y} = {}. now poss_for has {} elems.", "", pos, poss_for.len(), tab=depth);
             //eprintln!("{:>tab$}({depth}) trying {x},{y} = {}", "", *pos, tab=depth);
         }
 
         // we check it (that means checking everything else after it).
-        let res = iterate_possibilities(grid, &new_poss_for, sorted_search_space, 
         //let res = iterate_possibilities(grid, &new_poss_for, sorted_search_space, 
+        let res = iterate_possibilities(grid, poss_for, sorted_search_space, 
             depth+1, num_empty, ordered_vertices, numbered_vertices, adj);
 
         if res == false { // backtrack
@@ -598,13 +657,13 @@ fn solve_pt2(input_data: &str, args: &[String]) -> i64 {
     }
 
     // now we do the second part. ensure we're filling everything.
-    let poss_for = generate_possibilities(&grid);
+    let mut poss_for = generate_possibilities(&grid);
     let mut sorted_search = poss_for.keys().map(|x| *x).collect::<Vec<Vec2>>();
     sorted_search.sort();
     eprintln!("sorted search: {sorted_search:?}");
     let mut adj: Vec<Vec<usize>> = vec![Vec::new(); ordered_vertices.len()];
     fill_adjacency_matrix(&grid, &ordered_vertices, &numbered_vertices, &mut adj);
-    let result = iterate_possibilities(&mut grid, &poss_for, &sorted_search, 0, 
+    let result = iterate_possibilities(&mut grid, &mut poss_for, &sorted_search, 0, 
         num_empty, &ordered_vertices, &numbered_vertices, &mut adj);
     if !result {
         eprintln!("we couldn't find anything :(");
