@@ -412,7 +412,7 @@ fn is_cycle(grid: &Grid, num_empty: usize, ordered_vertices: &Vec<Vec2>, numbere
     let num_vertices = ordered_vertices.len();
     assert_eq!(num_vertices, grid.len() * grid.len() - num_empty);
 
-
+    fill_adjacency_matrix(grid, ordered_vertices, numbered_vertices, adj);
     //eprintln!("{adj:?}");
 
     let mut visited = vec![false; num_vertices];
@@ -425,7 +425,7 @@ fn is_cycle(grid: &Grid, num_empty: usize, ordered_vertices: &Vec<Vec2>, numbere
                 return if visited.into_iter().all(|x| x) {
                     CycleSolution::Solution
                 } else {
-                    CycleSolution::Nothing
+                    CycleSolution::Cycle
                 }
             }
         }
@@ -568,10 +568,11 @@ fn iterate_possibilities(grid: &mut Grid,
     adj: &mut Vec<Vec<usize>>) -> bool {
 
     if depth < DEPTH_LIMIT_DEBUG {
-        draw_2d_vec_formatted(grid);
+        //draw_2d_vec_formatted(grid);
     }
     let cycley_grid = is_cycle(grid, num_empty, ordered_vertices, numbered_vertices, adj);
     if let CycleSolution::Cycle = cycley_grid {
+        draw_2d_vec_formatted(grid);
         eprintln!("{:>tab$}({depth}) broke branch (cycle) :(", "", tab=depth);
         return false;
     }
