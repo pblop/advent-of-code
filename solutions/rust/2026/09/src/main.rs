@@ -234,41 +234,30 @@ enum CycleSolution {
 fn fill_adjacency_matrix(grid: &Grid, ordered_vertices: &Vec<Vec2>, numbered_vertices: &Vec<Vec<i64>>, adj: &mut Vec<Vec<usize>>) {
     // let's fill the adjacency matrix
     for i in 0..ordered_vertices.len() {
-        let (x,y) = ordered_vertices[i];
-        macro_rules! above { () => { (x,y-1) }; }
-        macro_rules! below { () => { (x,y+1) }; }
-        macro_rules! left  { () => { (x-1,y) }; }
-        macro_rules! right { () => { (x+1,y) }; }
-
-        let connected = match grid[y][x] {
-            '-' => (left!() , right!()),
-            '|' => (above!(), below!()),
-            'F' => (below!(), right!()),
-            '7' => (below!(), left!()),
-            'L' => (above!(), right!()),
-            'J' => (above!(), left!()),
-            _ => continue,
-        };
-        let (con0x, con0y) = connected.0;
-        let con0i = numbered_vertices[con0y][con0x];
-        let (con1x, con1y) = connected.1;
-        let con1i = numbered_vertices[con1y][con1x];
-        if con0i < 0 || con1i < 0 {
-            panic!("connected 0 or connected 1 not in numbered_vertices");
-        }
-
-        adj[i].clear();
-        if grid[con0y][con0x] != '.' {
-            adj[i].push(con0i as usize);
-        }
-        if grid[con1y][con1x] != '.' {
-            adj[i].push(con1i as usize);
-        }
-        adj[i].sort();
+        update_adjacency_matrix(grid, numbered_vertices, adj, ordered_vertices[i]);
     }
 }
-fn update_adjacency_matrix(grid: &Grid, ordered_vertices: &Vec<Vec2>, 
-    numbered_vertices: &Vec<Vec<i64>>, adj: &mut Vec<Vec<usize>>, current: Vec2) {
+fn update_adjacency_matrix_surrounding(grid: &Grid, numbered_vertices: &Vec<Vec<i64>>, adj: &mut Vec<Vec<usize>>, current: Vec2) {
+    // when we switch a position from '.' to anything else. it starts being counted in the adjacency
+    // matrix. this means tiles next to it now connect to it. so we must update those, as well as
+    // itself.
+    update_adjacency_matrix(grid, numbered_vertices, adj, current);
+
+    let (x,y) = current;
+    if x > 0 {
+        update_adjacency_matrix(grid, numbered_vertices, adj, (x-1, y));
+    }
+    if x < grid[0].len()-1 {
+        update_adjacency_matrix(grid, numbered_vertices, adj, (x+1, y));
+    }
+    if y > 0 {
+        update_adjacency_matrix(grid, numbered_vertices, adj, (x, y-1));
+    }
+    if y < grid.len()-1 {
+        update_adjacency_matrix(grid, numbered_vertices, adj, (x, y+1));
+    }
+}
+fn update_adjacency_matrix(grid: &Grid, numbered_vertices: &Vec<Vec<i64>>, adj: &mut Vec<Vec<usize>>, current: Vec2) {
     // given a current, we only need to update its adjacency row.
     let (x,y) = current;
     let i = numbered_vertices[y][x] as usize;
@@ -303,6 +292,28 @@ fn update_adjacency_matrix(grid: &Grid, ordered_vertices: &Vec<Vec2>,
         adj[i].push(con1i as usize);
     }
     adj[i].sort();
+}
+
+fn compare_adj(grid: &Grid, num_empty: usize, ordered_vertices: &Vec<Vec2>, numbered_vertices: &Vec<Vec<i64>>,
+    adj: &mut Vec<Vec<usize>>) {
+    eprintln!("this is the resulting adj matrix comparison");
+    draw_2d_vec_formatted(grid);
+    let prev = adj.clone();
+    eprintln!("    adjacency matrix is: {adj:?}");
+    fill_adjacency_matrix(grid, ordered_vertices, numbered_vertices, adj);
+    eprintln!("new adjacency matrix is: {adj:?}");
+    for i in 0..adj.len(){
+        if prev[i].len() != adj[i].len() {
+            eprintln!("  {i} ({:?}) differs: prev: {:?}, new: {:?}", ordered_vertices[i], prev[i], adj[i]);
+            continue;
+        }
+        for j in 0..adj[i].len() {
+            if prev[i][j] != adj[i][j] {
+                eprintln!("  {i} ({:?}) differs: prev: {:?}, new: {:?}", ordered_vertices[i], prev[i], adj[i]);
+                break;
+            }
+        }
+    }
 }
 
 fn is_cycle(grid: &Grid, num_empty: usize, ordered_vertices: &Vec<Vec2>, numbered_vertices: &Vec<Vec<i64>>,
@@ -498,7 +509,9 @@ fn iterate_possibilities(grid: &mut Grid, poss_for: &HashMap<Vec2, Vec<char>>,
         // and seeing the possibilities inside everything else. if at some point
         // further down, we get a None, we know we weren't right
         grid[y][x] = *pos;
-        update_adjacency_matrix(grid, ordered_vertices, numbered_vertices, adj, current);
+        eprintln!("just changed {x},{y} to {}", *pos);
+        update_adjacency_matrix_surrounding(grid, numbered_vertices, adj, current);
+        //compare_adj(grid, num_empty, ordered_vertices, numbered_vertices, adj);
 
         // we don't need a new pos_for if we check the result if we have one.
         let new_poss_for = generate_possibilities(grid);
