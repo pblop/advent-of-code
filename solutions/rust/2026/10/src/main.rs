@@ -1,6 +1,6 @@
 mod rust_runner;
 
-use std::{cmp::Reverse, fmt::Display};
+use std::{cmp::{Ordering, Reverse}, collections::{BinaryHeap, HashMap}, fmt::Display, hash::Hash};
 
 use rust_runner::runner;
 
@@ -9,6 +9,7 @@ type ChGrid = Grid<char>;
 type Vec2<T> = (T, T);
 type Pos2 = Vec2<usize>;
 type AdjMat = Vec<Vec<usize>>;
+type AdjMat2 = HashMap<usize, Vec<usize>>;
 
 fn get_positions(grid: &ChGrid, ch: char) -> Vec<Pos2>{
     grid.iter()
@@ -92,56 +93,52 @@ fn i2pos(i: usize, grid: &ChGrid) -> Pos2 {
     (i%grid[0].len(), i/grid[0].len())
 }
 
-fn dijkstra(graph: &AdjMat, source: usize) -> (Vec<i64>, Vec<i64>) {
+fn dijkstra(graph: &AdjMat, source: usize) -> (Vec<usize>, Vec<i64>) {
     // function Dijkstra(Graph, source):
     //    
     // for each vertex v in Graph.Vertices:
     //     dist[v] ← INFINITY
     //     prev[v] ← UNDEFINED
     //     add v to Q
-    let mut dist = vec![-1; graph.len()];
+    let mut dist = vec![usize::MAX; graph.len()];
     let mut prev = vec![-1; graph.len()];
-    let mut open = Vec::new(); // open is Q
-    for i in 0..graph.len() {
-        // we're treating # as not on the graph, even if it's easier to keep
-        // them in as empty holes in the adjacency matrix.
-        if graph[i].len() > 0 {
-            open.push(i);
-        }
-    }
+    let mut open = BinaryHeap::new(); // open is Q
+    //for i in 0..graph.len() {
+    //    // we're treating # as not on the graph, even if it's easier to keep
+    //    // them in as empty holes in the adjacency matrix.
+    //    if graph[i].len() > 0 {
+    //        open.push(i);
+    //    }
+    //}
     // dist[source] ← 0
     dist[source] = 0;
     //eprintln!("we're at {:?}", i2pos(source, grid));
+    open.push(State{ cost: 0, position: source });
 
     // while Q is not empty:
-    while open.len() > 0 {
+    while let Some(State {cost, position: u}) = open.pop() {
         // u ← vertex in Q with minimum dist[u]
         // Q.remove(u)
-        open.sort_by_key(|x| Reverse(if dist[*x] == -1 { i64::MAX } else { dist[*x] }));
-        let u = open.pop().unwrap();
+
         //If the destination node has been marked visited (when planning a route between two specific
         //nodes) or if the smallest tentative distance among the nodes in the unvisited set is
         //infinity (when planning a complete traversal; occurs when there is no connection between
         //the initial node and remaining unvisited nodes), then stop. The algorithm has finished.
-        if dist[u] == -1 {
-            break;
-        }
-        //eprintln!("popped {:?} (dist: {})", i2pos(u, grid), dist[u]);
+        //eprintln!("popped {:?} (cost: {}, dist: {})", i2pos(u, grid), cost, dist[u]);
 
         // for each edge (u, v) in Graph:
-        for v in &graph[u] {
+        for &v in &graph[u] {
             // alt ← dist[u] + Graph.Distance(u,v)
-            let alt = dist[u] + 1;
-            //eprintln!("  distance to {:?} is {} from {}", i2pos(*v, grid), alt, dist[*v]);
+            let next = State {cost: cost + 1, position: v};
+            //eprintln!("  distance to {:?} is {}", i2pos(v, grid), next.cost);
 
             // if alt < dist[v]:
             //     dist[v] ← alt
             //     prev[v] ← u
-            // we use -1 as infinity, so alt < dist[*v] would always be false,
-            // we add the first check to account for that.
-            if dist[*v] == -1 || alt < dist[*v] {
-                dist[*v] = alt;
-                prev[*v] = u as i64;
+            if next.cost < dist[v] {
+                open.push(next);
+                dist[v] = next.cost;
+                prev[v] = u as i64;
             }
         }
 
@@ -439,8 +436,8 @@ fn calculate_limits(grid: &ChGrid, num_robots: usize) -> Limits {
     }
 }
 
-fn fill_adj_matrix2(grid: &ChGrid, lim: &Limits) -> AdjMat {
-    let mut graph: Vec<Vec<usize>> = vec![Vec::new(); lim.num_nodes];
+fn fill_adj_matrix2(grid: &ChGrid, lim: &Limits) -> AdjMat2 {
+    let mut graph: AdjMat2 = HashMap::new();
     eprintln!("fill adj matrix: ");
 
     // we iterate over the final space.
@@ -461,11 +458,11 @@ fn fill_adj_matrix2(grid: &ChGrid, lim: &Limits) -> AdjMat {
         }
         let mut result = Vec::new();
         // up
-        result.push(adj_apply_direction(&xs, &ys, lim, grid, 0, -1,i ));
+        result.push(adj_apply_direction(&xs, &ys, lim, grid, 0, -1,i));
         // down
         result.push(adj_apply_direction(&xs, &ys, lim, grid, 0, 1, i));
         // left
-        result.push(adj_apply_direction(&xs, &ys, lim, grid, -1, 0,i ));
+        result.push(adj_apply_direction(&xs, &ys, lim, grid, -1, 0,i));
         // right
         result.push(adj_apply_direction(&xs, &ys, lim, grid, 1, 0, i));
 
@@ -473,7 +470,10 @@ fn fill_adj_matrix2(grid: &ChGrid, lim: &Limits) -> AdjMat {
             eprintln!("  result: {:?}", result);
         }
 
-        graph[i].extend(result.iter().filter_map(|&x| x));
+        let results = result.iter().filter_map(|&x| x).collect::<Vec<_>>();
+        if results.len() > 0 {
+            graph.insert(i, results);
+        }
     }
 
     // oof... way too hard i think. i hope this doesn't come bite me in the ass later.
@@ -487,60 +487,88 @@ fn fill_adj_matrix2(grid: &ChGrid, lim: &Limits) -> AdjMat {
     graph
 }
 
-// dijkstra but with a priority queue
-fn dijkstra2(graph: &AdjMat, source: usize, limits: &Limits) -> (Vec<i64>, Vec<i64>) {
+
+// this is literally copy-pasted from rust's std
+#[derive(Copy, Clone, Eq, PartialEq)]
+struct State {
+    cost: usize,
+    position: usize,
+}
+
+// The priority queue depends on `Ord`.
+// Explicitly implement the trait so the queue becomes a min-heap
+// instead of a max-heap.
+impl Ord for State {
+    fn cmp(&self, other: &Self) -> Ordering {
+        // Notice that we flip the ordering on costs.
+        // In case of a tie we compare positions - this step is necessary
+        // to make implementations of `PartialEq` and `Ord` consistent.
+        other.cost.cmp(&self.cost)
+            .then_with(|| self.position.cmp(&other.position))
+    }
+}
+
+// `PartialOrd` needs to be implemented as well.
+impl PartialOrd for State {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+// Each node is represented as a `usize`, for a shorter implementation.
+struct Edge {
+    node: usize,
+    cost: usize,
+}
+
+// dijkstra but with HashMap adj matrix
+fn dijkstra2(graph: &AdjMat2, source: usize, limits: &Limits) -> (HashMap<usize, usize>, HashMap<i64, i64>) {
     // function Dijkstra(Graph, source):
     //    
     // for each vertex v in Graph.Vertices:
     //     dist[v] ← INFINITY
     //     prev[v] ← UNDEFINED
     //     add v to Q
-    let mut dist = vec![-1; graph.len()];
-    let mut prev = vec![-1; graph.len()];
-    let mut open = Vec::new(); // open is Q
-    for i in 0..graph.len() {
-        // we're treating # as not on the graph, even if it's easier to keep
-        // them in as empty holes in the adjacency matrix.
-        if graph[i].len() > 0 {
-            open.push(i);
-        }
-    }
+    let mut dist: HashMap<usize, usize> = HashMap::new();
+    let mut prev: HashMap<i64, i64> = HashMap::new();
+    let mut open = BinaryHeap::new(); // open is Q
+    //for i in 0..graph.len() {
+    //    // we're treating # as not on the graph, even if it's easier to keep
+    //    // them in as empty holes in the adjacency matrix.
+    //    if graph[i].len() > 0 {
+    //        open.push(i);
+    //    }
+    //}
     // dist[source] ← 0
-    dist[source] = 0;
-    eprintln!("dijkstra starts at {:?} which is {:?}", source, i2xyt(source, limits));
+    dist.insert(source, 0);
+    open.push(State{ cost: 0, position: source });
+    //eprintln!("dijkstra starts at {:?} which is {:?}", source, i2xyt(source, limits));
 
     // while Q is not empty:
-    while open.len() > 0 {
+    while let Some(State {cost, position: u}) = open.pop() {
         // u ← vertex in Q with minimum dist[u]
         // Q.remove(u)
-        open.sort_by_key(|x| Reverse(if dist[*x] == -1 { i64::MAX } else { dist[*x] }));
-        eprintln!("{:?}", &open[0..10]);
-        eprintln!("{:?}", &open[0..10].iter().map(|&x| dist[x]).collect::<Vec<_>>());
-        let u = open.pop().unwrap();
+
         //If the destination node has been marked visited (when planning a route between two specific
         //nodes) or if the smallest tentative distance among the nodes in the unvisited set is
         //infinity (when planning a complete traversal; occurs when there is no connection between
         //the initial node and remaining unvisited nodes), then stop. The algorithm has finished.
-        if dist[u] == -1 {
-            eprintln!("stopped, dist[u]=-1");
-            break;
-        }
-        eprintln!("popped ({}) {:?} (dist: {})", u, i2xyt(u, limits), dist[u]);
+        //eprintln!("popped ({}) {:?} (dist: {})", u, i2xyt(u, limits), dist[u]);
 
         // for each edge (u, v) in Graph:
-        for v in &graph[u] {
+        for &v in &graph[&u] {
             // alt ← dist[u] + Graph.Distance(u,v)
-            let alt = dist[u] + 1;
-            eprintln!("  distance to ({}) {:?} is {} from {}", *v, i2xyt(*v, limits), alt, dist[*v]);
+            let next = State {cost: cost + 1, position: v};
+            //eprintln!("  distance to ({}) {:?} is {} from {}", v, i2xyt(v, limits), next.cost, dist[v]);
 
             // if alt < dist[v]:
             //     dist[v] ← alt
             //     prev[v] ← u
-            // we use -1 as infinity, so alt < dist[*v] would always be false,
-            // we add the first check to account for that.
-            if dist[*v] == -1 || alt < dist[*v] {
-                dist[*v] = alt;
-                prev[*v] = u as i64;
+            let distv = if dist.contains_key(&v) { dist[&v] } else { usize::MAX };
+            if next.cost < distv {
+                open.push(next);
+                dist.insert(v, next.cost);
+                prev.insert(v as i64, u as i64);
             }
         }
 
@@ -548,8 +576,8 @@ fn dijkstra2(graph: &AdjMat, source: usize, limits: &Limits) -> (Vec<i64>, Vec<i
 
     (dist,prev)
 }
-// same as find_shortest_path_len, but with more logging
-fn find_shortest_path_len2(prev: &Vec<i64>, source: usize, target: usize, limits: &Limits) -> Option<usize> {
+// same as find_shortest_path_len, but with hashmap prev
+fn find_shortest_path_len2(prev: &HashMap<i64, i64>, source: usize, target: usize, limits: &Limits) -> Option<usize> {
     // S ← empty sequence
     // u ← target
     // if prev[u] is defined or u = source:    // Proceed if the vertex is reachable
@@ -559,16 +587,16 @@ fn find_shortest_path_len2(prev: &Vec<i64>, source: usize, target: usize, limits
     let mut seq = Vec::new();
     let mut u = target as i64;
 
-    if prev[target] != -1 || target == source {
-        while u != -1 {
+    if prev.contains_key(&(target as i64)) || target == source {
+        while prev.contains_key(&u) {
             seq.push(u);
-            u = prev[u as usize];
+            u = prev[&u];
         }
         eprintln!("sequence: ");
         for &s in &seq {
             eprintln!("{:?}", i2xyt(s as usize, limits));
         }
-        Some(seq.len())
+        Some(seq.len()+1)
     } else {
         None
     }
@@ -619,8 +647,8 @@ fn operate_pt2(grid: &ChGrid) -> i64 {
 
     //let (_, prev) = dijkstra2(&graph, si, &limits);
     //let shortest= find_shortest_path_len2(&prev, si, di, &limits).unwrap();
-    let (_, prev) = dijkstra(&graph, si);
-    let shortest= find_shortest_path_len(&prev, si, di).unwrap();
+    let (_, prev) = dijkstra2(&graph, si, &limits);
+    let shortest= find_shortest_path_len2(&prev, si, di, &limits).unwrap();
     let shortest_edges = shortest-1;
     shortest_edges as i64
 
