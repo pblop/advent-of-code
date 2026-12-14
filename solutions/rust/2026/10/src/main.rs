@@ -1,6 +1,6 @@
 mod rust_runner;
 
-use std::fmt::Display;
+use std::{cmp::Reverse, fmt::Display};
 
 use rust_runner::runner;
 
@@ -117,7 +117,7 @@ fn dijkstra(graph: &AdjMat, source: usize) -> (Vec<i64>, Vec<i64>) {
     while open.len() > 0 {
         // u ← vertex in Q with minimum dist[u]
         // Q.remove(u)
-        open.sort_by_key(|x| dist[*x]);
+        open.sort_by_key(|x| Reverse(if dist[*x] == -1 { i64::MAX } else { dist[*x] }));
         let u = open.pop().unwrap();
         //If the destination node has been marked visited (when planning a route between two specific
         //nodes) or if the smallest tentative distance among the nodes in the unvisited set is
@@ -231,8 +231,428 @@ fn solve_pt1(input_data: &str, args: &[String]) -> i64 {
     grids.iter().fold(1, |acc, g| acc * operate_pt1(g))
 }
 
+/// an Nd vector to its unidimensional index.
+/// v is the vector, bound is the bound (excluding) of each of its values
+fn vec2i(v: &Vec<usize>, bound: usize) -> usize {
+    // v[0] * bound^0 + v[1] * bound^1 + v[2] * bound^2 ...
+    v.iter()
+     .enumerate()
+     .map(|(i, x)| x * bound.pow(i as u32))
+     .sum()
+}
+/// an Nd vector to its unidimensional index position.
+fn i2vec(i: usize, bound: usize, len: usize) -> Vec<usize> {
+    // v[0] * bound^0 + v[1] * bound^1 + v[2] * bound^2 ...
+    // so, we do
+    // v[0] = i % bound
+    // rem = i / bound
+    // ...
+    // v[len-1] = rem
+    let mut ret = vec![0; len];
+    let mut rem = i;
+    for j in 0..len {
+        ret[j] = rem % bound;
+        rem = rem / bound;
+    }
+    ret
+}
+
+fn xy2i(xs: &Vec<usize>, ys: &Vec<usize>, limits: &Limits) -> usize {
+    let &Limits { 
+        transf_width, subwidth, subheight, ..
+    } = limits;
+    let x_transf = vec2i(xs, subwidth);
+    let y_transf = vec2i(ys, subheight);
+    vec2i(&vec![x_transf, y_transf], transf_width)
+}
+// xytuple
+fn xyt2i(xys: &Vec<(usize, usize)>, limits: &Limits) -> usize {
+    let &Limits { 
+        transf_width, subwidth, subheight, ..
+    } = limits;
+    let xs = xys.iter().map(|(x,_)| *x).collect::<Vec<usize>>();
+    let ys = xys.iter().map(|(_,y)| *y).collect::<Vec<usize>>();
+
+    let x_transf = vec2i(&xs, subwidth);
+    let y_transf = vec2i(&ys, subheight);
+    vec2i(&vec![x_transf, y_transf], transf_width)
+}
+fn i2xy(i: usize, limits: &Limits) -> (Vec<usize>, Vec<usize>){
+    // wtf &Limits {} = limits
+    let &Limits { 
+        transf_width, subwidth, subheight, num_robots, ..
+    } = limits;
+
+    // we convert to the transf space.
+    let transf = i2vec(i, transf_width, 2);
+    let (x_transf, y_transf) = (transf[0], transf[1]);
+
+    // and now to the real space.
+    let xs = i2vec(x_transf, subwidth, num_robots);
+    let ys = i2vec(y_transf, subheight, num_robots);
+
+    return (xs, ys);
+}
+fn i2xyt(i: usize, limits: &Limits) -> Vec<(usize,usize)> {
+    let (xs,ys) = i2xy(i, limits);
+    return xs.iter().zip(ys).map(|(&x,y)| (x,y)).collect()
+}
+
+fn adj_apply_direction(xs: &Vec<usize>, ys: &Vec<usize>, lim: &Limits, grid: &ChGrid, 
+    xadd: isize, yadd: isize, outeri: usize) -> Option<usize> {
+    let mut nextxs = Vec::new();
+    let mut nextys = Vec::new();
+
+    let &Limits { 
+        subwidth: usubwidth, 
+        subheight: usubheight, 
+        gridheight: ugridheight,
+        gridwidth: ugridwidth,
+        ..
+    } = lim;
+
+    let subwidth = usubwidth as isize;
+    let subheight = usubheight as isize;
+    let gridheight = ugridheight as isize;
+    let gridwidth = ugridwidth as isize;
+
+    if outeri < 10 {
+        eprintln!("  applying dir: {}", match (xadd,yadd) {
+            (0,-1) => "up",
+            (0, 1) => "down",
+            (-1, 0) => "left",
+            (1, 0) => "right",
+            _ => "what"
+        });
+    }
+
+    for (i,(&rx,&ry)) in xs.iter().zip(ys).enumerate() {
+        // we need to check if we can go in that direction. if we cannot, we stay where we are.
+        //
+        // we might be in an invalid position (inside of an #), if we're there, this node won't
+        // be used (no nodes will lead to it), so we're fine to do whatever we please (like not
+        // providing a result position)
+
+        // to get the grid x and y, we need to do some maths. because we
+        // have the robot's x and y.
+        let (irx, iry) = (rx as isize, ry as isize);
+        let ii = i as isize;
+        let (x,y) = (1+(subwidth+1)*ii+irx, 1+iry);
+        if outeri < 10 {
+            eprintln!("    subrobot {i} => {rx},{ry} => {x},{y}");
+        }
+
+        // invalid position for this robot
+        //eprintln!("({i}) {rx},{ry} => {x},{y}");
+        if grid[y as usize][x as usize] == '#' {
+            return None;
+        }
+
+        // do bounds checks on rx,ry, nextx,nexty.
+        let (nextx, nexty) = (x+xadd, y+yadd);
+        let (nextrx, nextry) = (irx+xadd, iry+yadd);
+        if outeri < 10 {
+            eprintln!("    next: {nextrx},{nextry} => {nextx},{nexty}");
+        }
+        
+        if nextx >= 0 && nextx <= gridwidth-1 && nexty >= 0 && nexty <= gridheight-1 && 
+           grid[nexty as usize][nextx as usize] != '#' && 
+           nextrx >= 0 && nextrx <= subwidth-1 && nextry >= 0 && nextry <= subheight-1 {
+            // ok valid position.
+            if outeri < 10 {
+                eprintln!("      valid pos");
+            }
+            nextxs.push(nextrx as usize);
+            nextys.push(nextry as usize);
+        } else {
+            if outeri < 10 {
+                eprintln!("      invalid pos");
+                eprintln!("      nextx >= 0 = {} ", nextx >= 0);
+                eprintln!("      nextx <= gridwidth-1 = {} ", nextx <= gridwidth-1);
+                eprintln!("      nexty >= 0 = {} ", nexty >= 0);
+                eprintln!("      nexty <= gridheight-1 = {} ", nexty <= gridheight-1);
+                eprintln!("      grid[nexty as usize][nextx as usize] != '# = {} ", grid[nexty as usize][nextx as usize] != '#');
+                eprintln!("      nextrx >= 0 = {} ", nextrx >= 0);
+                eprintln!("      nextrx <= subwidth-1 = {} ", nextrx <= subwidth-1);
+                eprintln!("      nextry >= 0 = {} ", nextry >= 0);
+                eprintln!("      nextry <= subheight-1 = {} ", nextry <= subheight-1);
+            }
+            nextxs.push(rx as usize);
+            nextys.push(ry as usize);
+        }
+    }
+
+    // now we need to convert the new robot positions to i. so we do the whole thing again, but
+    // backwards.
+    Some(xy2i(&nextxs, &nextys, lim))
+    //let x_transf = vec2i(&nextxs, subwidth as usize);
+    //let y_transf = vec2i(&nextys, subheight as usize);
+    //
+    //let result = vec2i(&vec![x_transf, y_transf], transf_width);
+    //Some(result)
+}
+
+struct Limits {
+    transf_width: usize,
+    num_nodes: usize,
+    gridwidth: usize,
+    gridheight: usize,
+    subwidth: usize,
+    subheight: usize,
+    num_robots: usize
+}
+
+fn calculate_limits(grid: &ChGrid, num_robots: usize) -> Limits {
+    // during part 1 i noticed the robots can only get to one destination,
+    // so each of them has their own private subgrid.
+    // and it seems all of those grids are the same size, separated by a 
+    // divider.
+    // so the width of those subgrids follows:
+    // (subwidth+1)*num_robots+1=gridwidth
+    // (subwidth+1)*num_robots=gridwidth-1
+    // (subwidth+1)=(gridwidth-1)/num_robots
+    // subwidth=(gridwidth-1)/num_robots-1
+    let (gridwidth, gridheight) = (grid[0].len(), grid.len());
+    let subwidth = (gridwidth-1)/num_robots-1;
+    assert!((subwidth+1)*num_robots+1 == gridwidth, "formula isn't right");
+    // now that we're getting the actual subgrid dimensions, the grid has two
+    // # on top and bottom, so the subheight is 2 less than the full height
+    let subheight = gridheight-2;
+
+    // i don't want to think about more maths. so for now we're applying 
+    // vec2i three times. to convert:
+    // - all the robots x's => one single x (let's call this x,y space transf)
+    // - all the robots y's => one single y
+    // - single x, single y => single i
+    let maxvec_width = vec![subwidth-1; num_robots];
+    let maxvec_height = vec![subheight-1; num_robots];
+    let max_x_transf = vec2i(&maxvec_width, subwidth);
+    let max_y_transf = vec2i(&maxvec_height, subheight);
+
+    // the width of the transf space (where max_x_transf is the last element) is max_x_transf+1, in
+    // the same way that the grids's (where gridwidth is the width) last element is gridwidth-1.
+    let transf_width = max_x_transf+1;
+    let num_nodes = vec2i(&vec![max_x_transf, max_y_transf], transf_width) + 1;
+
+    Limits {
+        transf_width, num_nodes, gridwidth, gridheight, subwidth, subheight, num_robots
+    }
+}
+
+fn fill_adj_matrix2(grid: &ChGrid, lim: &Limits) -> AdjMat {
+    let mut graph: Vec<Vec<usize>> = vec![Vec::new(); lim.num_nodes];
+    eprintln!("fill adj matrix: ");
+
+    // we iterate over the final space.
+    for i in 0..lim.num_nodes {
+        //// we convert to the transf space.
+        //let transf = i2vec(i, transf_width, 2);
+        //let (x_transf, y_transf) = (transf[0], transf[1]);
+        //
+        //// and now to the real space.
+        //let xs = i2vec(x_transf, subwidth, num_robots);
+        //let ys = i2vec(y_transf, subheight, num_robots);
+        let (xs, ys) = i2xy(i, lim);
+
+        // and now let's try all possible movements.
+
+        if i < 10 {
+            eprintln!("at {i} => {:?}", i2xyt(i, lim));
+        }
+        let mut result = Vec::new();
+        // up
+        result.push(adj_apply_direction(&xs, &ys, lim, grid, 0, -1,i ));
+        // down
+        result.push(adj_apply_direction(&xs, &ys, lim, grid, 0, 1, i));
+        // left
+        result.push(adj_apply_direction(&xs, &ys, lim, grid, -1, 0,i ));
+        // right
+        result.push(adj_apply_direction(&xs, &ys, lim, grid, 1, 0, i));
+
+        if i < 10 {
+            eprintln!("  result: {:?}", result);
+        }
+
+        graph[i].extend(result.iter().filter_map(|&x| x));
+    }
+
+    // oof... way too hard i think. i hope this doesn't come bite me in the ass later.
+    //// enforce that the graph is undirected.
+    //for i in 0..height {
+    //    for j in &graph[i] {
+    //        assert!(graph[*j].iter().any(|k| *k == *j));
+    //    }
+    //}
+
+    graph
+}
+
+// dijkstra but with a priority queue
+fn dijkstra2(graph: &AdjMat, source: usize, limits: &Limits) -> (Vec<i64>, Vec<i64>) {
+    // function Dijkstra(Graph, source):
+    //    
+    // for each vertex v in Graph.Vertices:
+    //     dist[v] ← INFINITY
+    //     prev[v] ← UNDEFINED
+    //     add v to Q
+    let mut dist = vec![-1; graph.len()];
+    let mut prev = vec![-1; graph.len()];
+    let mut open = Vec::new(); // open is Q
+    for i in 0..graph.len() {
+        // we're treating # as not on the graph, even if it's easier to keep
+        // them in as empty holes in the adjacency matrix.
+        if graph[i].len() > 0 {
+            open.push(i);
+        }
+    }
+    // dist[source] ← 0
+    dist[source] = 0;
+    eprintln!("dijkstra starts at {:?} which is {:?}", source, i2xyt(source, limits));
+
+    // while Q is not empty:
+    while open.len() > 0 {
+        // u ← vertex in Q with minimum dist[u]
+        // Q.remove(u)
+        open.sort_by_key(|x| Reverse(if dist[*x] == -1 { i64::MAX } else { dist[*x] }));
+        eprintln!("{:?}", &open[0..10]);
+        eprintln!("{:?}", &open[0..10].iter().map(|&x| dist[x]).collect::<Vec<_>>());
+        let u = open.pop().unwrap();
+        //If the destination node has been marked visited (when planning a route between two specific
+        //nodes) or if the smallest tentative distance among the nodes in the unvisited set is
+        //infinity (when planning a complete traversal; occurs when there is no connection between
+        //the initial node and remaining unvisited nodes), then stop. The algorithm has finished.
+        if dist[u] == -1 {
+            eprintln!("stopped, dist[u]=-1");
+            break;
+        }
+        eprintln!("popped ({}) {:?} (dist: {})", u, i2xyt(u, limits), dist[u]);
+
+        // for each edge (u, v) in Graph:
+        for v in &graph[u] {
+            // alt ← dist[u] + Graph.Distance(u,v)
+            let alt = dist[u] + 1;
+            eprintln!("  distance to ({}) {:?} is {} from {}", *v, i2xyt(*v, limits), alt, dist[*v]);
+
+            // if alt < dist[v]:
+            //     dist[v] ← alt
+            //     prev[v] ← u
+            // we use -1 as infinity, so alt < dist[*v] would always be false,
+            // we add the first check to account for that.
+            if dist[*v] == -1 || alt < dist[*v] {
+                dist[*v] = alt;
+                prev[*v] = u as i64;
+            }
+        }
+
+    }
+
+    (dist,prev)
+}
+// same as find_shortest_path_len, but with more logging
+fn find_shortest_path_len2(prev: &Vec<i64>, source: usize, target: usize, limits: &Limits) -> Option<usize> {
+    // S ← empty sequence
+    // u ← target
+    // if prev[u] is defined or u = source:    // Proceed if the vertex is reachable
+    //     while u is defined:                 // Construct shortest path with stack S
+    //         S.push(u)                       // Push the vertex onto the stack
+    //         u ← prev[u]                     // Traverse from target to source
+    let mut seq = Vec::new();
+    let mut u = target as i64;
+
+    if prev[target] != -1 || target == source {
+        while u != -1 {
+            seq.push(u);
+            u = prev[u as usize];
+        }
+        eprintln!("sequence: ");
+        for &s in &seq {
+            eprintln!("{:?}", i2xyt(s as usize, limits));
+        }
+        Some(seq.len())
+    } else {
+        None
+    }
+}
+fn operate_pt2(grid: &ChGrid) -> i64 {
+    // find start and end positions.
+    let robots = get_positions(&grid, '@');
+    let shelters= get_positions(&grid, 'S');
+    eprintln!("Robots: {robots:?}");
+    eprintln!("Shelters: {shelters:?}");
+
+    let limits = calculate_limits(grid, robots.len());
+    let Limits {subwidth, ..} = limits;
+
+    // convert the grid onto a graph (adjacency matrix)
+    let graph = fill_adj_matrix2(grid, &limits);
+    //draw_adj_matrix(&graph);
+
+    // calculate relative positions for the robots and shelters
+    let relrobots = robots.iter().enumerate().map(|(i, (x,y))| {
+        //let subwidth = (gridwidth-1)/num_robots-1;
+        (x-(subwidth+1)*i-1, y-1)
+    }).collect::<Vec<(usize,usize)>>();
+    eprintln!("{relrobots:?}");
+
+    let relshelters = shelters.iter().enumerate().map(|(i, (x,y))| {
+        (x-(subwidth+1)*i-1, y-1)
+    }).collect::<Vec<(usize,usize)>>();
+    eprintln!("{relshelters:?}");
+    
+    // calculate initial i
+    let si = xyt2i(&relrobots, &limits);
+    //let relx0 = relrobots.iter().map(|(x,_)| *x).collect::<Vec<usize>>();
+    //let rely0 = relrobots.iter().map(|(_,y)| *y).collect::<Vec<usize>>();
+    //let x_transf0 = vec2i(&relx0, subwidth);
+    //let y_transf0 = vec2i(&rely0, subheight);
+    //let si = vec2i(&vec![x_transf0, y_transf0], transf_width);
+    eprintln!("si: {si}");
+
+    // calculate final i
+    let di = xyt2i(&relshelters, &limits);
+    //let relx1 = relshelters.iter().map(|(x,_)| *x).collect::<Vec<usize>>();
+    //let rely1 = relshelters.iter().map(|(_,y)| *y).collect::<Vec<usize>>();
+    //let x_transf1 = vec2i(&relx1, subwidth);
+    //let y_transf1 = vec2i(&rely1, subheight);
+    //let di = vec2i(&vec![x_transf1, y_transf1], transf_width);
+    eprintln!("di: {di}");
+
+    //let (_, prev) = dijkstra2(&graph, si, &limits);
+    //let shortest= find_shortest_path_len2(&prev, si, di, &limits).unwrap();
+    let (_, prev) = dijkstra(&graph, si);
+    let shortest= find_shortest_path_len(&prev, si, di).unwrap();
+    let shortest_edges = shortest-1;
+    shortest_edges as i64
+
+    //let mut instructions_count: Vec<usize> = distances2();
+    //for robot in &robots {
+    //    let dists = distances(&grid, &graph, *robot, &shelters);
+    //    let valid_dists = dists.iter().filter(|x| x.is_some()).count();
+    //
+    //    let distance = dists.iter().find_map(|x|*x).unwrap();
+    //
+    //    instructions_count.push(distance);
+    //}
+    //
+    ////instructions_count.iter().fold(1, |acc,x| acc * (*x as i64))
+    //instructions_count.into_iter().sum::<usize>() as i64
+    //1
+}
+
 fn solve_pt2(input_data: &str, args: &[String]) -> i64 {
-    -1
+    let grids: Vec<_> = input_data
+        .lines()
+        .map(|line| {
+            line.chars().collect::<Vec<char>>()
+        })
+        .collect::<Vec<Vec<char>>>()
+        // we split the grid by empty slots.
+        .split(|e| e.len() == 0)
+        // now we convert every "grid" slice into a vector
+        .map(|x| x.to_vec())
+        .collect();
+
+    grids.iter().fold(1, |acc, g| acc * operate_pt2(g))
 }
 
 fn main() {
