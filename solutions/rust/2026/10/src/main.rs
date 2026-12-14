@@ -1,6 +1,7 @@
 mod rust_runner;
 
 use std::{cmp::{Ordering, Reverse}, collections::{BinaryHeap, HashMap}, fmt::Display, hash::Hash};
+use indicatif::{ProgressIterator, ProgressStyle};
 
 use rust_runner::runner;
 
@@ -438,10 +439,12 @@ fn calculate_limits(grid: &ChGrid, num_robots: usize) -> Limits {
 
 fn fill_adj_matrix2(grid: &ChGrid, lim: &Limits) -> AdjMat2 {
     let mut graph: AdjMat2 = HashMap::new();
+    let &Limits {subwidth, ..} = lim;
     eprintln!("fill adj matrix: ");
 
     // we iterate over the final space.
-    for i in 0..lim.num_nodes {
+    let style = ProgressStyle::with_template("[{elapsed_precise}] {bar:40.cyan/blue} {pos:>7}/{len:7} {eta}").unwrap().progress_chars("##-");
+    for i in (0..lim.num_nodes).progress_with_style(style) {
         //// we convert to the transf space.
         //let transf = i2vec(i, transf_width, 2);
         //let (x_transf, y_transf) = (transf[0], transf[1]);
@@ -450,6 +453,14 @@ fn fill_adj_matrix2(grid: &ChGrid, lim: &Limits) -> AdjMat2 {
         //let xs = i2vec(x_transf, subwidth, num_robots);
         //let ys = i2vec(y_transf, subheight, num_robots);
         let (xs, ys) = i2xy(i, lim);
+
+        if xs.iter().zip(&ys).enumerate()
+            .any(|(i, (rx, ry))| {
+                let (x,y) = (1+(subwidth+1)*i+rx, 1+ry);
+                grid[y][x] == '#'
+            }) {
+            continue;
+        }
 
         // and now let's try all possible movements.
 
