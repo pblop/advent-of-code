@@ -1,7 +1,7 @@
 mod rust_runner;
 
-use std::{cmp::{Ordering, Reverse}, collections::{BinaryHeap, HashMap}, fmt::Display, hash::Hash};
-use indicatif::{ProgressIterator, ProgressStyle};
+use std::{cmp::{Ordering, Reverse}, collections::{BinaryHeap, HashMap, HashSet, VecDeque}, fmt::Display, hash::Hash};
+use indicatif::{ProgressBar, ProgressIterator, ProgressStyle};
 
 use rust_runner::runner;
 
@@ -254,6 +254,16 @@ fn i2vec(i: usize, bound: usize, len: usize) -> Vec<usize> {
     }
     ret
 }
+fn vec2if(pos: Pos2, bound: usize) -> usize {
+    // y * width + x
+    pos.1 * bound + pos.0
+}
+fn fi2vec(i: usize, bound: usize) -> Pos2 {
+    // y * width + x = i
+    // x = i % width
+    // y = i / width
+    (i%bound, i/bound)
+}
 
 fn xy2i(xs: &Vec<usize>, ys: &Vec<usize>, limits: &Limits) -> usize {
     let &Limits { 
@@ -261,7 +271,8 @@ fn xy2i(xs: &Vec<usize>, ys: &Vec<usize>, limits: &Limits) -> usize {
     } = limits;
     let x_transf = vec2i(xs, subwidth);
     let y_transf = vec2i(ys, subheight);
-    vec2i(&vec![x_transf, y_transf], transf_width)
+    //vec2i(&vec![x_transf, y_transf], transf_width)
+    vec2if((x_transf, y_transf), transf_width)
 }
 // xytuple
 fn xyt2i(xys: &Vec<(usize, usize)>, limits: &Limits) -> usize {
@@ -273,7 +284,8 @@ fn xyt2i(xys: &Vec<(usize, usize)>, limits: &Limits) -> usize {
 
     let x_transf = vec2i(&xs, subwidth);
     let y_transf = vec2i(&ys, subheight);
-    vec2i(&vec![x_transf, y_transf], transf_width)
+    //vec2i(&vec![x_transf, y_transf], transf_width)
+    vec2if((x_transf, y_transf), transf_width)
 }
 fn i2xy(i: usize, limits: &Limits) -> (Vec<usize>, Vec<usize>){
     // wtf &Limits {} = limits
@@ -437,55 +449,159 @@ fn calculate_limits(grid: &ChGrid, num_robots: usize) -> Limits {
     }
 }
 
-fn fill_adj_matrix2(grid: &ChGrid, lim: &Limits) -> AdjMat2 {
-    let mut graph: AdjMat2 = HashMap::new();
-    let &Limits {subwidth, ..} = lim;
-    eprintln!("fill adj matrix: ");
+fn iter_fill_adj(grid: &ChGrid, lim: &Limits, graph: &mut AdjMat2, xs: &mut Vec<usize>, ys: &mut Vec<usize>, roboti: usize, bar: &ProgressBar) {
+    let &Limits {subwidth, subheight, num_robots, ..} = lim;
 
-    // we iterate over the final space.
-    let style = ProgressStyle::with_template("[{elapsed_precise}] {bar:40.cyan/blue} {pos:>7}/{len:7} {eta}").unwrap().progress_chars("##-");
-    for i in (0..lim.num_nodes).progress_with_style(style) {
-        //// we convert to the transf space.
-        //let transf = i2vec(i, transf_width, 2);
-        //let (x_transf, y_transf) = (transf[0], transf[1]);
-        //
-        //// and now to the real space.
-        //let xs = i2vec(x_transf, subwidth, num_robots);
-        //let ys = i2vec(y_transf, subheight, num_robots);
-        let (xs, ys) = i2xy(i, lim);
+    if roboti == num_robots {
+        bar.inc(1);
+        // base
 
-        if xs.iter().zip(&ys).enumerate()
-            .any(|(i, (rx, ry))| {
-                let (x,y) = (1+(subwidth+1)*i+rx, 1+ry);
-                grid[y][x] == '#'
-            }) {
-            continue;
-        }
-
-        // and now let's try all possible movements.
-
-        if i < 10 {
-            eprintln!("at {i} => {:?}", i2xyt(i, lim));
-        }
         let mut result = Vec::new();
         // up
-        result.push(adj_apply_direction(&xs, &ys, lim, grid, 0, -1,i));
+        result.push(adj_apply_direction(&xs, &ys, lim, grid, 0, -1,100));
         // down
-        result.push(adj_apply_direction(&xs, &ys, lim, grid, 0, 1, i));
+        result.push(adj_apply_direction(&xs, &ys, lim, grid, 0, 1, 100));
         // left
-        result.push(adj_apply_direction(&xs, &ys, lim, grid, -1, 0,i));
+        result.push(adj_apply_direction(&xs, &ys, lim, grid, -1, 0,100));
         // right
-        result.push(adj_apply_direction(&xs, &ys, lim, grid, 1, 0, i));
-
-        if i < 10 {
-            eprintln!("  result: {:?}", result);
-        }
+        result.push(adj_apply_direction(&xs, &ys, lim, grid, 1, 0, 100));
 
         let results = result.iter().filter_map(|&x| x).collect::<Vec<_>>();
         if results.len() > 0 {
+            let i = xy2i(xs, ys, lim);
             graph.insert(i, results);
         }
+
+    } else {
+        for ry in 0..subheight {
+            for rx in 0..subwidth {
+                let (x,y) = (1+(subwidth+1)*roboti+rx, 1+ry);
+                if grid[y][x] == '#' {
+                    continue;
+                }
+
+                xs[roboti] = rx;
+                ys[roboti] = ry;
+                iter_fill_adj(grid, lim, graph, xs, ys, roboti+1, bar);
+            }
+        }
     }
+
+    //    let mut result = Vec::new();
+    //    // up
+    //    result.push(adj_apply_direction(&xs, &ys, lim, grid, 0, -1,i));
+    //    // down
+    //    result.push(adj_apply_direction(&xs, &ys, lim, grid, 0, 1, i));
+    //    // left
+    //    result.push(adj_apply_direction(&xs, &ys, lim, grid, -1, 0,i));
+    //    // right
+    //    result.push(adj_apply_direction(&xs, &ys, lim, grid, 1, 0, i));
+    //
+    //    if i < 10 {
+    //        eprintln!("  result: {:?}", result);
+    //    }
+    //
+    //    let results = result.iter().filter_map(|&x| x).collect::<Vec<_>>();
+    //    if results.len() > 0 {
+    //        for j in &results {
+    //            if !set.contains(j) {
+    //                queue.push_back(*j);
+    //                set.insert(*j);
+    //            }
+    //        }
+    //        bar.set_message(format!("{}", queue.len()));
+    //        graph.insert(i, results);
+    //    }
+}
+
+fn fill_adj_matrix2(grid: &ChGrid, lim: &Limits) -> AdjMat2 {
+    let mut graph: AdjMat2 = HashMap::new();
+    let &Limits {subwidth, subheight, num_robots, ..} = lim;
+    eprintln!("fill adj matrix: ");
+
+    // let's calculate the number of #
+    let mut possibilities: isize = 1;
+    for roboti in 0..num_robots {
+        let mut num_hash = 0;
+        for ry in 0..subheight {
+            for rx in 0..subwidth {
+                let (x,y) = (1+(subwidth+1)*roboti+rx, 1+ry);
+                if grid[y][x] == '#' {
+                    num_hash += 1;
+                }
+            }
+        }
+        eprintln!("robot {roboti} => {num_hash} | total pos: {possibilities}");
+        possibilities *= num_hash;
+    }
+
+    let style = ProgressStyle::with_template("[{elapsed_precise}] {bar:40.cyan/blue} {pos:>7}/{len:7} {eta} {msg}").unwrap().progress_chars("##-");
+    let bar = ProgressBar::new(lim.num_nodes as u64 - possibilities as u64).with_style(style);
+
+    let mut xs = vec![0; num_robots];
+    let mut ys = vec![0; num_robots];
+    iter_fill_adj(grid, lim, &mut graph, &mut xs, &mut ys, 0, &bar);
+
+    //// we iterate over the final space.
+    //// maybe we can do something similar to dijkstra. we store a list of nodes to visit (starting in 0).
+    //// we start at 0, and then from that point on, we pop from the end of the vector?
+    //let mut queue: VecDeque<usize> = VecDeque::new();
+    //let mut set: HashSet<usize> = HashSet::new();
+    //queue.push_back(0);
+    //set.insert(0);
+    //
+    ////for i in (0..lim.num_nodes).progress_with_style(style) {
+    //while let Some(i) = queue.pop_back() {
+    //    bar.inc(1);
+    //
+    //    //// we convert to the transf space.
+    //    //let transf = i2vec(i, transf_width, 2);
+    //    //let (x_transf, y_transf) = (transf[0], transf[1]);
+    //    //
+    //    //// and now to the real space.
+    //    //let xs = i2vec(x_transf, subwidth, num_robots);
+    //    //let ys = i2vec(y_transf, subheight, num_robots);
+    //    let (xs, ys) = i2xy(i, lim);
+    //
+    //    //if xs.iter().zip(&ys).enumerate()
+    //    //    .any(|(i, (rx, ry))| {
+    //    //        let (x,y) = (1+(subwidth+1)*i+rx, 1+ry);
+    //    //        grid[y][x] == '#'
+    //    //    }) {
+    //    //    continue;
+    //    //}
+    //
+    //    // and now let's try all possible movements.
+    //
+    //    if i < 10 {
+    //        eprintln!("at {i} => {:?}", i2xyt(i, lim));
+    //    }
+    //    let mut result = Vec::new();
+    //    // up
+    //    result.push(adj_apply_direction(&xs, &ys, lim, grid, 0, -1,i));
+    //    // down
+    //    result.push(adj_apply_direction(&xs, &ys, lim, grid, 0, 1, i));
+    //    // left
+    //    result.push(adj_apply_direction(&xs, &ys, lim, grid, -1, 0,i));
+    //    // right
+    //    result.push(adj_apply_direction(&xs, &ys, lim, grid, 1, 0, i));
+    //
+    //    if i < 10 {
+    //        eprintln!("  result: {:?}", result);
+    //    }
+    //
+    //    let results = result.iter().filter_map(|&x| x).collect::<Vec<_>>();
+    //    if results.len() > 0 {
+    //        for j in &results {
+    //            if !set.contains(j) {
+    //                queue.push_back(*j);
+    //                set.insert(*j);
+    //            }
+    //        }
+    //        bar.set_message(format!("{}", queue.len()));
+    //        graph.insert(i, results);
+    //    }
+    //}
 
     // oof... way too hard i think. i hope this doesn't come bite me in the ass later.
     //// enforce that the graph is undirected.
