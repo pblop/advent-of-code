@@ -706,13 +706,13 @@ fn dijkstra2(graph: &AdjMat2, source: usize, limits: &Limits) -> (HashMap<usize,
 }
 
 fn heuristic(node: usize, dest: usize, limits: &Limits) -> usize {
-    1
-    //let srcpos = i2xyt(node, limits);
-    //let dstpos = i2xyt(dest, limits);
-    //
-    //srcpos.iter().zip(dstpos).map(|((sx,sy), (dx,dy))|{
-    //    (((*sx as isize)-(dx as isize)) + ((*sy as isize)-(dy as isize))).abs() as usize
-    //}).sum()
+    //1
+    let srcpos = i2xyt(node, limits);
+    let dstpos = i2xyt(dest, limits);
+
+    srcpos.iter().zip(dstpos).map(|((sx,sy), (dx,dy))|{
+        (((*sx as isize)-(dx as isize)) + ((*sy as isize)-(dy as isize))).abs() as usize
+    }).min().expect("no distances?")
 }
 
 //// A* finds a path from start to goal.
@@ -750,10 +750,15 @@ fn astar(start: usize, end: usize, limits: &Limits, grid: &ChGrid) -> Option<Vec
 
     let mut neighbors: HashMap<usize, Vec<usize>> = HashMap::new();
 
+    let style = ProgressStyle::with_template("[{elapsed_precise}] {bar:40.cyan/blue} {pos:>7}/{len:7} {eta}").unwrap().progress_chars("##-");
+    let bar = ProgressBar::new(limits.num_nodes as u64).with_style(style);
+
     // while Q is not empty:
     // This operation can occur in O(Log(N)) time if open_set is a min-heap or a priority queue
     while let Some(State {cost, position: current}) = open.pop() {
-        eprintln!("popped ({}) {:?} (cost {} vs f_score {})", current, i2xyt(current, limits), cost, f_score!(&current));
+        bar.inc(1);
+        bar.set_length(open.len() as u64);
+        //eprintln!("popped ({}) {:?} (cost {} vs f_score {})", current, i2xyt(current, limits), cost, f_score!(&current));
         //current := the node in open_set having the lowest f_score[] value
         if current == end {
             let mut path = Vec::new();
@@ -791,7 +796,7 @@ fn astar(start: usize, end: usize, limits: &Limits, grid: &ChGrid) -> Option<Vec
             // d(current,neighbor) is the weight of the edge from current to neighbor
             // tentative_g_score is the distance from start to the neighbor through current
             let tentative_g_score = g_score!(&current) + 1;
-            eprintln!("  tentative distance to ({}) {:?} is {}", neighbor, i2xyt(neighbor, limits), tentative_g_score);
+            //eprintln!("  tentative distance to ({}) {:?} is {}", neighbor, i2xyt(neighbor, limits), tentative_g_score);
 
             if tentative_g_score < g_score!(&neighbor) {
                 // This path to neighbor is better than any previous one. Record it!
@@ -799,7 +804,7 @@ fn astar(start: usize, end: usize, limits: &Limits, grid: &ChGrid) -> Option<Vec
                 g_score.insert(neighbor, tentative_g_score);
                 let tentative_f_score = tentative_g_score + heuristic(neighbor, end, limits);
                 f_score.insert(neighbor, tentative_f_score);
-                eprintln!("  that is smaller. tentative_f_score is {}", tentative_f_score);
+                //eprintln!("  that is smaller. tentative_f_score is {}", tentative_f_score);
 
                 // i believe this is not an issue? we should only be adding elements with lower
                 // f-score than the current one, so this should be popped before the current one
