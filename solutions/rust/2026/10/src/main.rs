@@ -1,6 +1,6 @@
 mod rust_runner;
 
-use std::{cmp::{Ordering, Reverse}, collections::{BinaryHeap, HashMap, HashSet, VecDeque}, fmt::Display, hash::Hash};
+use std::{cmp::{Ordering, Reverse}, collections::{BinaryHeap, HashMap, HashSet, VecDeque}, fmt::Display, hash::Hash, sync::Mutex};
 use indicatif::{ProgressBar, ProgressIterator, ProgressStyle};
 
 use rust_runner::runner;
@@ -287,6 +287,7 @@ fn xyt2i(xys: &Vec<(usize, usize)>, limits: &Limits) -> usize {
     //vec2i(&vec![x_transf, y_transf], transf_width)
     vec2if((x_transf, y_transf), transf_width)
 }
+
 fn i2xy(i: usize, limits: &Limits) -> (Vec<usize>, Vec<usize>){
     // wtf &Limits {} = limits
     let &Limits { 
@@ -703,6 +704,113 @@ fn dijkstra2(graph: &AdjMat2, source: usize, limits: &Limits) -> (HashMap<usize,
 
     (dist,prev)
 }
+
+fn heuristic(node: usize, dest: usize, limits: &Limits) -> usize {
+    1
+    //let srcpos = i2xyt(node, limits);
+    //let dstpos = i2xyt(dest, limits);
+    //
+    //srcpos.iter().zip(dstpos).map(|((sx,sy), (dx,dy))|{
+    //    (((*sx as isize)-(dx as isize)) + ((*sy as isize)-(dy as isize))).abs() as usize
+    //}).sum()
+}
+
+//// A* finds a path from start to goal.
+//// h is the heuristic function. h(n) estimates the cost to reach goal from node n.
+fn astar(start: usize, end: usize, limits: &Limits, grid: &ChGrid) -> Option<Vec<usize>> {
+    // The set of discovered nodes that may need to be (re-)expanded.
+    // Initially, only the start node is known.
+    // This is usually implemented as a min-heap or priority queue rather than a hash-set.
+    let mut open = BinaryHeap::new();
+    // open_set := {start}
+    open.push(State{ cost: 0, position: start });
+
+    // For node n, came_from[n] is the node immediately preceding it on the cheapest path from the start
+    // to n currently known.
+    let mut came_from: HashMap<usize, usize> = HashMap::new();
+
+    // For node n, g_score[n] is the currently known cost of the cheapest path from start to n.
+    let mut g_score: HashMap<usize, usize> = HashMap::new(); // default value of Infinity
+    g_score.insert(start, 0);
+    macro_rules! g_score {
+        ($v:expr) => {
+            *g_score.get($v).unwrap_or(&usize::MAX)
+        };
+    }
+
+    // For node n, f_score[n] := g_score[n] + h(n). f_score[n] represents our current best guess as to
+    // how cheap a path could be from start to finish if it goes through n.
+    let mut f_score: HashMap<usize, usize> = HashMap::new(); // default value of Infinity
+    f_score.insert(start, heuristic(start, end, limits));
+    macro_rules! f_score {
+        ($v:expr) => {
+            *f_score.get($v).unwrap_or(&usize::MAX)
+        };
+    }
+
+    let mut neighbors: HashMap<usize, Vec<usize>> = HashMap::new();
+
+    // while Q is not empty:
+    // This operation can occur in O(Log(N)) time if open_set is a min-heap or a priority queue
+    while let Some(State {cost, position: current}) = open.pop() {
+        eprintln!("popped ({}) {:?} (cost {} vs f_score {})", current, i2xyt(current, limits), cost, f_score!(&current));
+        //current := the node in open_set having the lowest f_score[] value
+        if current == end {
+            let mut path = Vec::new();
+            let mut path_cur = current;
+            while came_from.contains_key(&path_cur) {
+                path.push(path_cur);
+                path_cur = came_from[&path_cur];
+            }
+            path.push(start);
+            // path.reverse()
+            return Some(path);
+        }
+
+        // with a-star we calculate the neighbors ourselves! (memoized).
+        let mut_neighs = neighbors.entry(current)
+            .or_insert_with(|| {
+                let (xs,ys) = i2xy(current, limits);
+                let mut neighbors = Vec::new();
+                // up
+                neighbors.push(adj_apply_direction(&xs, &ys, limits, grid, 0, -1,100));
+                // down
+                neighbors.push(adj_apply_direction(&xs, &ys, limits, grid, 0, 1, 100));
+                // left
+                neighbors.push(adj_apply_direction(&xs, &ys, limits, grid, -1, 0,100));
+                // right
+                neighbors.push(adj_apply_direction(&xs, &ys, limits, grid, 1, 0, 100));
+
+                neighbors.iter().filter_map(|&x| x).collect::<Vec<_>>()
+            });
+        let neighs: &Vec<usize> = mut_neighs;
+
+
+        // for each neighbor of current
+        for &neighbor in neighs {
+            // d(current,neighbor) is the weight of the edge from current to neighbor
+            // tentative_g_score is the distance from start to the neighbor through current
+            let tentative_g_score = g_score!(&current) + 1;
+            eprintln!("  tentative distance to ({}) {:?} is {}", neighbor, i2xyt(neighbor, limits), tentative_g_score);
+
+            if tentative_g_score < g_score!(&neighbor) {
+                // This path to neighbor is better than any previous one. Record it!
+                came_from.insert(neighbor, current);
+                g_score.insert(neighbor, tentative_g_score);
+                let tentative_f_score = tentative_g_score + heuristic(neighbor, end, limits);
+                f_score.insert(neighbor, tentative_f_score);
+                eprintln!("  that is smaller. tentative_f_score is {}", tentative_f_score);
+
+                // i believe this is not an issue? we should only be adding elements with lower
+                // f-score than the current one, so this should be popped before the current one
+                // (if any).
+                open.push(State {cost: tentative_f_score, position: neighbor});
+            }
+        }
+    }
+
+    None
+}
 // same as find_shortest_path_len, but with hashmap prev
 fn find_shortest_path_len2(prev: &HashMap<i64, i64>, source: usize, target: usize, limits: &Limits) -> Option<usize> {
     // S ← empty sequence
@@ -739,7 +847,7 @@ fn operate_pt2(grid: &ChGrid) -> i64 {
     let Limits {subwidth, ..} = limits;
 
     // convert the grid onto a graph (adjacency matrix)
-    let graph = fill_adj_matrix2(grid, &limits);
+    //let graph = fill_adj_matrix2(grid, &limits);
     //draw_adj_matrix(&graph);
 
     // calculate relative positions for the robots and shelters
@@ -774,10 +882,11 @@ fn operate_pt2(grid: &ChGrid) -> i64 {
 
     //let (_, prev) = dijkstra2(&graph, si, &limits);
     //let shortest= find_shortest_path_len2(&prev, si, di, &limits).unwrap();
-    let (_, prev) = dijkstra2(&graph, si, &limits);
-    let shortest= find_shortest_path_len2(&prev, si, di, &limits).unwrap();
-    let shortest_edges = shortest-1;
-    shortest_edges as i64
+    //let shortest_edges = shortest-1;
+    //shortest_edges as i64
+    let path = astar(si, di, &limits, &grid);
+    (path.unwrap().len() -1) as i64
+
 
     //let mut instructions_count: Vec<usize> = distances2();
     //for robot in &robots {
