@@ -1,10 +1,11 @@
 mod rust_runner;
 
 use core::fmt;
-use std::collections::HashSet;
+use std::{collections::HashSet, time::{Duration, Instant}};
 
 use indicatif::{ProgressBar, ProgressIterator, ProgressStyle};
 use rust_runner::runner;
+use rustc_hash::{FxBuildHasher, FxHashSet};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Comparison {
@@ -246,92 +247,74 @@ fn solve_pt2(input_data: &str, args: &[String]) -> i64 {
     // i just noticed we can also have -y be negative. we have another 4 cases... :facepalm:
     // let's do this in code.
     
-    let mut objectives = HashSet::new();
+    let mut objectives = FxHashSet::default();// HashSet::with_capacity_and_hasher(20_000_000, FxBuildHasher::default());
     objectives.insert(2026);
 
-    let style = ProgressStyle::with_template("[{elapsed_precise}] {bar:40.cyan/blue} {pos:>7}/{len:7} {eta} {msg}").unwrap().progress_chars("##-");
-    let bar = ProgressBar::new(instructions.len() as u64).with_style(style);
+    //let style = ProgressStyle::with_template("[{elapsed_precise}] {bar:40.cyan/blue} {pos:>7}/{len:7} {eta} {msg}").unwrap().progress_chars("##-");
+    //let bar = ProgressBar::new(instructions.len() as u64).with_style(style);
+    let mut i = 0;
     for instruction in instructions.iter().rev() {
-        //let &Instruction { number, negative, ..} = instruction;
-        bar.inc(1);
-        //eprintln!("for instruction: {instruction}");
-        //eprintln!("for instruction: {instruction:?}");
-
-        // we don't care about solving the equation, we only care about ranges.
-        //
-        // y = ...     (x < or > b) => y = operation on b
+        i += 1;
+        eprintln!("{i}");
+        //bar.inc(1);
+        //let loop_start = Instant::now();
+        let mut new_objectives = FxHashSet::default(); //with_capacity_and_hasher(20_000_000, FxBuildHasher::default());
         if let Some(_) = instruction.condition {
-            //                                           b
-            //let limit_y_main = instruction.apply_nocond(condition.num);
-            ////          secondary
-            //let limit_y_seco = condition.num;
-            //
-            //let cond_main = condition.cmp;
-            //let cond_seco = condition.cmp.opposite(); 
-            ////eprintln!("  limits for main: x {} {} -> y {} {}", cond_main, condition.num, 
-            ////    cond_main, limit_y_main);
-            ////
-            ////eprintln!("  limits for seco: x {} {} -> y {} {}", cond_seco, condition.num, 
-            ////    cond_seco, limit_y_seco);
-            ////
-            //// now, if both point inwards, we can have two input numbers for
-            //// the same output (in the part in between)
-            //// if both point outwards, y cannot fall within that region.
-            //let pair =  vec![(cond_main, limit_y_main), (cond_seco, limit_y_seco)];
-            //let mut sorted_pair = pair.clone();
-            //sorted_pair.sort_by_key(|(_, limit)| *limit);
-            ////eprintln!("  {sorted_pair:?}");
-            //
-            //let normalized_pair: Vec<_> = sorted_pair.into_iter().map(normalize_pair).collect();
-            //let inwards = normalized_pair[0].0 == Comparison::GT;
-            ////eprintln!("  {normalized_pair:?}");
-            ////eprintln!("  inwards: {inwards}");
-
-            let mut new_objectives = HashSet::new();
+            // instead of creating a new set, we clear the old one, this way we
+            // prevent allocs when inserting.
+            new_objectives.clear();
             //eprintln!("  objs: {objectives:?}");
-            for &y in &objectives {
-                //// we need to check whether the objective could've come from this or not.
-                //let follows = pair.iter()
-                //    .map(|(cmp, x)| cmp.cmp(y, *x))
-                //    .collect::<Vec<_>>();
-                //let count_follows = follows.iter().map(|&x| x as i64).sum::<i64>();
-                //eprintln!("    {y} => {follows:?}");
-                //
-                ////if count_follows != 1 {
-                ////    panic!("EEEH!");
-                ////}
-                //
-                //// follows the main condition, we need to convert it. to do this, we need
-                //// to do the opposite operation from the y = x + a. that is: x = y + a
-                //if follows[0] {
-                //    new_objectives.push(instruction.apply_opposite(y));
-                //}
-                //if follows[1] {
-                //    new_objectives.push(y);
-                //}
+            //let style2 = ProgressStyle::with_template("[{elapsed_precise}] {bar:40.cyan/blue} {pos:>7}/{len:7} {eta} objectives").unwrap().progress_chars("##-");
+
+            //let mut apply_time = Duration::new(0, 0);
+            //let mut insert_time = Duration::new(0, 0);
+            //let objectives_loop_start = Instant::now();
+            for &y in objectives.iter()/*.progress_with_style(style2)*/ {
+                // we need to check whether the objective could've come from this or not.
                 //NOTE: i've abandoned this analytical approach... now i'm brute-forcing this 
                 //part by checking the xs the other way around.
+
+                //let application_start = Instant::now();
                 let first_solution = instruction.apply_opposite(y);
                 let second_solution = y;
-                new_objectives.extend(
-                    vec![first_solution, second_solution].iter()
-                        .filter(|&&tentative_x | instruction.apply(tentative_x) == y)
-                );
-                //if instruction.apply(first_solution) == y {
-                //    new_objectives.insert(first_solution);
-                //}
-                //if instruction.apply(second_solution) == y {
-                //    new_objectives.insert(second_solution);
-                //}
+                //apply_time += application_start.elapsed();
+
+                //new_objectives.extend(
+                //    vec![first_solution, second_solution].iter()
+                //        .filter(|&&tentative_x | instruction.apply(tentative_x) == y)
+                //);
+
+                if instruction.apply(first_solution) == y {
+                    //let insert_start = Instant::now();
+                    new_objectives.insert(first_solution);
+                    //insert_time += insert_start.elapsed();
+                }
+                if instruction.apply(second_solution) == y {
+                    //let insert_start = Instant::now();
+                    new_objectives.insert(second_solution);
+                    //insert_time += insert_start.elapsed();
+                }
             }
-            objectives = new_objectives;
+            //let objectives_clone_start = Instant::now();
+            objectives.clone_from(&new_objectives);
+            //let objectives_clone_end = Instant::now();
+            //objectives = HashSet::from_iter(new_objectives.into_iter());
+            //eprintln!("instruction finished (condition). ");
+            //eprintln!("  total time: {}s", (objectives_clone_end - loop_start).as_secs_f64());
+            //eprintln!("  loop time:  {}s", (objectives_clone_start - objectives_loop_start).as_secs_f64());
+            //eprintln!("    apply time:  {}s", apply_time.as_secs_f64());
+            //eprintln!("    insert time: {}s", insert_time.as_secs_f64());
+            //eprintln!("  clone time: {}s", (objectives_clone_end - objectives_clone_start).as_secs_f64());
         } else {
-            //eprintln!("  objs: {objectives:?}");
+            //let objectives_iter_start = Instant::now();
             objectives = objectives.iter().map(|&x| instruction.apply_opposite(x)).collect();
+            //let objectives_iter_end = Instant::now();
+            //eprintln!("instruction finished (no condition). ");
+            //eprintln!("  total time: {}s", (objectives_iter_end - loop_start).as_secs_f64());
+            //eprintln!("   iter time: {}s", (objectives_iter_end - objectives_iter_start).as_secs_f64());
         }
 
-        //eprintln!("");
-        bar.set_message(format!("{}", objectives.len()));
+        //bar.set_message(format!("{}", objectives.len()));
     }
 
     objectives.len() as i64
