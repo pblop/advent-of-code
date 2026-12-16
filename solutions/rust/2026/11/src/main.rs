@@ -1,17 +1,56 @@
 mod rust_runner;
 
+use core::fmt;
+use std::collections::HashSet;
+
+use indicatif::{ProgressBar, ProgressIterator, ProgressStyle};
 use rust_runner::runner;
 
-#[derive(Debug)]
-enum Comparisons {
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Comparison {
     LT, GT, LTEQ, GTEQ
+}
+impl Comparison {
+    fn opposite(&self) -> Comparison {
+        match self {
+            Comparison::LT => Comparison::GTEQ,
+            Comparison::GT => Comparison::LTEQ,
+            Comparison::GTEQ => Comparison::LT,
+            Comparison::LTEQ => Comparison::GT
+        }
+    }
+}
+impl Comparison {
+    fn cmp<T : PartialOrd>(&self, a: T, b: T) -> bool {
+        match self {
+            Comparison::LT => a < b,
+            Comparison::GT => a > b,
+            Comparison::LTEQ => a <= b,
+            Comparison::GTEQ => a >= b,
+        }
+    }
+}
+impl fmt::Display for Comparison {
+    // This trait requires `fmt` with this exact signature.
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        // Write strictly the first element into the supplied output
+        // stream: `f`. Returns `fmt::Result` which indicates whether the
+        // operation succeeded or failed. Note that `write!` uses syntax which
+        // is very similar to `println!`.
+        write!(f, "{}", match self {
+            Comparison::LT => "<",
+            Comparison::GT => ">",
+            Comparison::GTEQ => ">=",
+            Comparison::LTEQ => "<="
+        })
+    }
 }
 
 #[derive(Debug)]
 struct Condition {
     lt: bool, // < true | > false
     num: i64,
-    cmp: Comparisons
+    cmp: Comparison
 }
 impl Condition {
     fn is_true(&self, acc: i64) -> bool {
@@ -22,6 +61,17 @@ impl Condition {
         }
     }
 }
+impl fmt::Display for Condition {
+    // This trait requires `fmt` with this exact signature.
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        // Write strictly the first element into the supplied output
+        // stream: `f`. Returns `fmt::Result` which indicates whether the
+        // operation succeeded or failed. Note that `write!` uses syntax which
+        // is very similar to `println!`.
+        write!(f, "if acc {} {}", self.cmp, self.num)
+    }
+}
+
 #[derive(Debug)]
 struct Instruction {
     number: i64,
@@ -36,6 +86,32 @@ impl Instruction {
         }
 
         self.negative * acc + self.number
+    }
+    fn apply_nocond(&self, acc: i64) -> i64 {
+        self.negative * acc + self.number
+    }
+    fn apply_opposite(&self, y: i64) -> i64 {
+        // y = a - x; y-a=-x; x=-y+a
+        // y = a + x; y-a=x;  x=y-a
+        let opposite_negative = if self.negative < 0 { 1 } else { -1 };
+        self.negative * y + opposite_negative * self.number // =x
+    }
+}
+
+impl fmt::Display for Instruction {
+    // This trait requires `fmt` with this exact signature.
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        // Write strictly the first element into the supplied output
+        // stream: `f`. Returns `fmt::Result` which indicates whether the
+        // operation succeeded or failed. Note that `write!` uses syntax which
+        // is very similar to `println!`.
+        write!(f, "acc = {}acc + {}", if self.negative == -1 {"-"} else {""}, self.number)?;
+
+        if let Some(ref condition) = self.condition {
+            write!(f, " {}", condition)?;
+        }
+
+        Ok(())
     }
 }
 
@@ -69,7 +145,8 @@ fn parse_input(input_data: &str) -> Vec<Instruction> {
             //eprintln!("{split_condition:?}");
             Condition {
                 lt: split_condition[0] == "<",
-                num: split_condition[1].parse().unwrap()
+                num: split_condition[1].parse().unwrap(),
+                cmp: if split_condition[0] == "<" {Comparison::LT} else {Comparison::GT}
             }
         });
 
@@ -87,12 +164,20 @@ fn parse_input(input_data: &str) -> Vec<Instruction> {
 fn solve_pt1(input_data: &str, args: &[String]) -> i64 {
     let instructions = parse_input(input_data);
 
-    let mut acc = 2026;
+    let mut acc = 412;
     for inst in instructions {
-        //eprintln!("{acc} | {inst:?}");
+        eprintln!("{acc} | {inst}");
         acc = inst.apply(acc);
     }
     acc
+}
+
+fn normalize_pair((cmp, num): (Comparison, i64)) -> (Comparison, i64) {
+    match cmp {
+        Comparison::GTEQ => (Comparison::GT, num-1),
+        Comparison::LTEQ => (Comparison::LT, num+1),
+        _ => (cmp, num),
+    }
 }
 
 fn solve_pt2(input_data: &str, args: &[String]) -> i64 {
@@ -159,26 +244,110 @@ fn solve_pt2(input_data: &str, args: &[String]) -> i64 {
     // 
     //
     // i just noticed we can also have -y be negative. we have another 4 cases... :facepalm:
+    // let's do this in code.
+    
+    let mut objectives = HashSet::new();
+    objectives.insert(2026);
 
+    let style = ProgressStyle::with_template("[{elapsed_precise}] {bar:40.cyan/blue} {pos:>7}/{len:7} {eta} {msg}").unwrap().progress_chars("##-");
+    let bar = ProgressBar::new(instructions.len() as u64).with_style(style);
     for instruction in instructions.iter().rev() {
-        let &Instruction { number, negative, ..} = instruction;
+        //let &Instruction { number, negative, ..} = instruction;
+        bar.inc(1);
+        //eprintln!("for instruction: {instruction}");
+        //eprintln!("for instruction: {instruction:?}");
 
         // we don't care about solving the equation, we only care about ranges.
         //
-        // y = ...     (x < or > something) => y = operation on something
+        // y = ...     (x < or > b) => y = operation on b
+        if let Some(_) = instruction.condition {
+            //                                           b
+            //let limit_y_main = instruction.apply_nocond(condition.num);
+            ////          secondary
+            //let limit_y_seco = condition.num;
+            //
+            //let cond_main = condition.cmp;
+            //let cond_seco = condition.cmp.opposite(); 
+            ////eprintln!("  limits for main: x {} {} -> y {} {}", cond_main, condition.num, 
+            ////    cond_main, limit_y_main);
+            ////
+            ////eprintln!("  limits for seco: x {} {} -> y {} {}", cond_seco, condition.num, 
+            ////    cond_seco, limit_y_seco);
+            ////
+            //// now, if both point inwards, we can have two input numbers for
+            //// the same output (in the part in between)
+            //// if both point outwards, y cannot fall within that region.
+            //let pair =  vec![(cond_main, limit_y_main), (cond_seco, limit_y_seco)];
+            //let mut sorted_pair = pair.clone();
+            //sorted_pair.sort_by_key(|(_, limit)| *limit);
+            ////eprintln!("  {sorted_pair:?}");
+            //
+            //let normalized_pair: Vec<_> = sorted_pair.into_iter().map(normalize_pair).collect();
+            //let inwards = normalized_pair[0].0 == Comparison::GT;
+            ////eprintln!("  {normalized_pair:?}");
+            ////eprintln!("  inwards: {inwards}");
 
-        if let Some(ref condition) = instruction.condition {
-            condition.lt
-
+            let mut new_objectives = HashSet::new();
+            //eprintln!("  objs: {objectives:?}");
+            for &y in &objectives {
+                //// we need to check whether the objective could've come from this or not.
+                //let follows = pair.iter()
+                //    .map(|(cmp, x)| cmp.cmp(y, *x))
+                //    .collect::<Vec<_>>();
+                //let count_follows = follows.iter().map(|&x| x as i64).sum::<i64>();
+                //eprintln!("    {y} => {follows:?}");
+                //
+                ////if count_follows != 1 {
+                ////    panic!("EEEH!");
+                ////}
+                //
+                //// follows the main condition, we need to convert it. to do this, we need
+                //// to do the opposite operation from the y = x + a. that is: x = y + a
+                //if follows[0] {
+                //    new_objectives.push(instruction.apply_opposite(y));
+                //}
+                //if follows[1] {
+                //    new_objectives.push(y);
+                //}
+                //NOTE: i've abandoned this analytical approach... now i'm brute-forcing this 
+                //part by checking the xs the other way around.
+                let first_solution = instruction.apply_opposite(y);
+                let second_solution = y;
+                new_objectives.extend(
+                    vec![first_solution, second_solution].iter()
+                        .filter(|&&tentative_x | instruction.apply(tentative_x) == y)
+                );
+                //if instruction.apply(first_solution) == y {
+                //    new_objectives.insert(first_solution);
+                //}
+                //if instruction.apply(second_solution) == y {
+                //    new_objectives.insert(second_solution);
+                //}
+            }
+            objectives = new_objectives;
         } else {
-            // not important for now
+            //eprintln!("  objs: {objectives:?}");
+            objectives = objectives.iter().map(|&x| instruction.apply_opposite(x)).collect();
         }
 
-        eprintln!("");
+        //eprintln!("");
+        bar.set_message(format!("{}", objectives.len()));
     }
 
-    1
+    objectives.len() as i64
 }
+
+//for instruction: acc = -acc + 4765 if acc < 2382
+//for instruction: Instruction { number: 4765, negative: -1, condition: Some(Condition { lt: true, num: 2382, cmp: LT }) }
+//  limits for main: x < 2382 -> y < 2383
+//  limits for seco: x >= 2382 -> y >= 2382
+//  [(GTEQ, 2382), (LT, 2383)]
+//  [(GT, 2381), (LT, 2383)]
+//  inwards: true
+//  objs: [2385]
+//    2385 => [false, true]
+// x=2380 | y = 4765-x if x < 2382 => x = 4765-y  if y < 
+// x=2385 | y = x
 
 fn main() {
     runner(solve_pt1, solve_pt2);
