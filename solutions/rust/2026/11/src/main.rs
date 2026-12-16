@@ -181,6 +181,203 @@ fn normalize_pair((cmp, num): (Comparison, i64)) -> (Comparison, i64) {
     }
 }
 
+// this is dfs
+fn recursive_solution(instructions: &Vec<Instruction>, y: i64, depth: usize) -> usize {
+    if depth == instructions.len() {
+        // base case
+        return 1;
+    }
+
+    if depth < 50 {
+        eprintln!("{: >tabsize$}recursive_solution({y},{depth})", "", tabsize = depth*2);
+    }
+    let inst = &instructions[instructions.len()-1-depth];
+    if let Some(_) = inst.condition {
+        let first_solution = inst.apply_opposite(y);
+        let second_solution = y;
+
+        let mut sum = 0;
+        //eprintln!("{: >tabsize$}=>{inst}=>obj: {y} => {first_solution}, {second_solution}", "", tabsize = depth*2);
+
+        if inst.apply(first_solution) == y {
+            sum += recursive_solution(instructions, first_solution, depth+1);
+        }
+        if inst.apply(second_solution) == y {
+            sum += recursive_solution(instructions, second_solution, depth+1);
+        }
+        sum
+    } else {
+        //eprintln!("{: >tabsize$}=>{inst}=>obj: {y} => {}", "", inst.apply_opposite(y), tabsize = depth*2);
+        recursive_solution(
+            instructions, 
+            inst.apply_opposite(y), 
+            depth+1
+        )
+    }
+}
+
+// this is bfs
+fn bfs_solution(instructions: &Vec<Instruction>) -> i64 {
+    //let mut objectives = FxHashSet::default();// HashSet::with_capacity_and_hasher(20_000_000, FxBuildHasher::default());
+    let mut objectives = Vec::with_capacity(50_000_000);
+    let mut new_objectives = Vec::with_capacity(50_000_000);
+    objectives.push(2026);
+
+    //let style = ProgressStyle::with_template("[{elapsed_precise}] {bar:40.cyan/blue} {pos:>7}/{len:7} {eta} {msg}").unwrap().progress_chars("##-");
+    //let bar = ProgressBar::new(instructions.len() as u64).with_style(style);
+    let mut i = 0;
+    for instruction in instructions.iter().rev() {
+        i += 1;
+        eprintln!("{i} => {:}", objectives.len());
+        eprintln!("{objectives:?}");
+        //bar.inc(1);
+        //let loop_start = Instant::now();
+        //let mut new_objectives = FxHashSet::default(); //with_capacity_and_hasher(20_000_000, FxBuildHasher::default());
+        if let Some(_) = instruction.condition {
+            // instead of creating a new set, we clear the old one, this way we
+            // prevent allocs when inserting.
+            new_objectives.clear();
+            //eprintln!("  objs: {objectives:?}");
+            //let style2 = ProgressStyle::with_template("[{elapsed_precise}] {bar:40.cyan/blue} {pos:>7}/{len:7} {eta} objectives").unwrap().progress_chars("##-");
+
+            //let mut apply_time = Duration::new(0, 0);
+            //let mut insert_time = Duration::new(0, 0);
+            //let objectives_loop_start = Instant::now();
+            for &y in objectives.iter()/*.progress_with_style(style2)*/ {
+                // we need to check whether the objective could've come from this or not.
+                //NOTE: i've abandoned this analytical approach... now i'm brute-forcing this 
+                //part by checking the xs the other way around.
+
+                //let application_start = Instant::now();
+                let first_solution = instruction.apply_opposite(y);
+                let second_solution = y;
+                //apply_time += application_start.elapsed();
+
+                //new_objectives.extend(
+                //    vec![first_solution, second_solution].iter()
+                //        .filter(|&&tentative_x | instruction.apply(tentative_x) == y)
+                //);
+
+                eprintln!("{instruction}=>obj: {y} => {first_solution}, {second_solution}");
+                if instruction.apply(first_solution) == y {
+                    //let insert_start = Instant::now();
+                    //new_objectives.insert(first_solution);
+                    new_objectives.push(first_solution);
+                    //insert_time += insert_start.elapsed();
+                }
+                if instruction.apply(second_solution) == y {
+                    //let insert_start = Instant::now();
+                    //new_objectives.insert(second_solution);
+                    new_objectives.push(second_solution);
+                    //insert_time += insert_start.elapsed();
+                }
+            }
+            //let objectives_clone_start = Instant::now();
+            //let new_objectives_set = FxHashSet::from_iter(new_objectives.into_iter());
+            new_objectives.sort_unstable();
+            new_objectives.dedup();
+            objectives.clone_from(&new_objectives);
+            //let objectives_clone_end = Instant::now();
+            //objectives = HashSet::from_iter(new_objectives.into_iter());
+            //eprintln!("instruction finished (condition). ");
+            //eprintln!("  total time: {}s", (objectives_clone_end - loop_start).as_secs_f64());
+            //eprintln!("  loop time:  {}s", (objectives_clone_start - objectives_loop_start).as_secs_f64());
+            //eprintln!("    apply time:  {}s", apply_time.as_secs_f64());
+            //eprintln!("    insert time: {}s", insert_time.as_secs_f64());
+            //eprintln!("  clone time: {}s", (objectives_clone_end - objectives_clone_start).as_secs_f64());
+        } else {
+            //let objectives_iter_start = Instant::now();
+            objectives = objectives.iter().map(|&x| instruction.apply_opposite(x)).collect();
+            //let objectives_iter_end = Instant::now();
+            //eprintln!("instruction finished (no condition). ");
+            //eprintln!("  total time: {}s", (objectives_iter_end - loop_start).as_secs_f64());
+            //eprintln!("   iter time: {}s", (objectives_iter_end - objectives_iter_start).as_secs_f64());
+        }
+
+        //bar.set_message(format!("{}", objectives.len()));
+    }
+    objectives.len() as i64
+}
+
+// this is dfs i think
+fn dfs_solution(instructions: &Vec<Instruction>) -> i64 {
+    //let mut objectives = FxHashSet::default();// HashSet::with_capacity_and_hasher(20_000_000, FxBuildHasher::default());
+    let mut objectives: Vec<Vec<i64>> = vec![Vec::new(); instructions.len()+1];
+    let objlen = objectives.len();
+    objectives[0] = vec![2026];
+
+    const MAX_BATCH_SIZE: i64 = 100;
+    // sum of lengths of all objectives, but the last.
+    let calc_objective_lengths_sum = |obj: &Vec<Vec<i64>>| {
+        obj[0..obj.len()-1].iter().fold(0, |acc, e| acc + e.len())
+    };
+    let show_obj_lens = |obj: &Vec<Vec<i64>>| {
+        let mut total = 0;
+        let mut partial = String::new();
+        let mut first_num = true;
+        for (i, o) in obj.iter().enumerate() {
+            if o.len() != 0 || !first_num {
+                total += o.len();
+                if first_num && i != 0 {
+                    partial += format!("skipped {i} ").as_str();
+                }
+                partial += format!("{:3} ", o.len()).as_str();
+                first_num = false;
+            }
+        }
+
+        eprintln!("{total} - {partial}");
+    };
+
+    let mut objective_lengths_sum = calc_objective_lengths_sum(&objectives);
+    while objective_lengths_sum > 0 {
+        show_obj_lens(&objectives);
+        //eprintln!("{objective_lengths_sum} - {}", objectives.last().unwrap().len());
+        for bi in (0..objlen-1).rev() {
+            let [bucket, next_bucket] = objectives.get_disjoint_mut([bi, bi+1]).unwrap();
+            // we start from the back, we ignore the last bucket, and we go through
+            // each of the buckets, operating on up to MAX_BATCH_SIZE elements.
+            let instruction = &instructions[instructions.len()-1-bi];
+            //eprintln!("  currently in {bi}: {} ({instruction})", bucket.len());
+
+            let mut el_count = 0;
+            while el_count < MAX_BATCH_SIZE && let Some(y) = bucket.pop() {
+                //eprint!("    {y} => ");
+                if let Some(_) = instruction.condition {
+                    let first_solution = instruction.apply_opposite(y);
+                    let second_solution = y;
+
+                    if instruction.apply(first_solution) == y {
+                        //eprint!("{first_solution} ");
+                        //let insert_start = Instant::now();
+                        //new_objectives.insert(first_solution);
+                        next_bucket.push(first_solution);
+                        //insert_time += insert_start.elapsed();
+                    }
+                    if instruction.apply(second_solution) == y {
+                        //eprint!("{second_solution}");
+                        //let insert_start = Instant::now();
+                        //new_objectives.insert(second_solution);
+                        next_bucket.push(second_solution);
+                        //insert_time += insert_start.elapsed();
+                    }
+                } else {
+                    let solution = instruction.apply_opposite(y);
+                    //eprint!("{solution}");
+                    next_bucket.push(solution);
+                }
+                //eprintln!();
+                next_bucket.sort_unstable();
+                next_bucket.dedup();
+                el_count += 1;
+            }
+        }
+        objective_lengths_sum = calc_objective_lengths_sum(&objectives);
+    }
+
+    objectives.last().unwrap().len() as i64
+}
+
 fn solve_pt2(input_data: &str, args: &[String]) -> i64 {
     let instructions = parse_input(input_data);
 
@@ -247,84 +444,8 @@ fn solve_pt2(input_data: &str, args: &[String]) -> i64 {
     // i just noticed we can also have -y be negative. we have another 4 cases... :facepalm:
     // let's do this in code.
     
-    //let mut objectives = FxHashSet::default();// HashSet::with_capacity_and_hasher(20_000_000, FxBuildHasher::default());
-    let mut objectives = Vec::with_capacity(50_000_000);
-    let mut new_objectives = Vec::with_capacity(50_000_000);
-    objectives.push(2026);
-
-    //let style = ProgressStyle::with_template("[{elapsed_precise}] {bar:40.cyan/blue} {pos:>7}/{len:7} {eta} {msg}").unwrap().progress_chars("##-");
-    //let bar = ProgressBar::new(instructions.len() as u64).with_style(style);
-    let mut i = 0;
-    for instruction in instructions.iter().rev() {
-        i += 1;
-        eprintln!("{i} => {:}", objectives.len());
-        //bar.inc(1);
-        //let loop_start = Instant::now();
-        //let mut new_objectives = FxHashSet::default(); //with_capacity_and_hasher(20_000_000, FxBuildHasher::default());
-        if let Some(_) = instruction.condition {
-            // instead of creating a new set, we clear the old one, this way we
-            // prevent allocs when inserting.
-            new_objectives.clear();
-            //eprintln!("  objs: {objectives:?}");
-            //let style2 = ProgressStyle::with_template("[{elapsed_precise}] {bar:40.cyan/blue} {pos:>7}/{len:7} {eta} objectives").unwrap().progress_chars("##-");
-
-            //let mut apply_time = Duration::new(0, 0);
-            //let mut insert_time = Duration::new(0, 0);
-            //let objectives_loop_start = Instant::now();
-            for &y in objectives.iter()/*.progress_with_style(style2)*/ {
-                // we need to check whether the objective could've come from this or not.
-                //NOTE: i've abandoned this analytical approach... now i'm brute-forcing this 
-                //part by checking the xs the other way around.
-
-                //let application_start = Instant::now();
-                let first_solution = instruction.apply_opposite(y);
-                let second_solution = y;
-                //apply_time += application_start.elapsed();
-
-                //new_objectives.extend(
-                //    vec![first_solution, second_solution].iter()
-                //        .filter(|&&tentative_x | instruction.apply(tentative_x) == y)
-                //);
-
-                if instruction.apply(first_solution) == y {
-                    //let insert_start = Instant::now();
-                    //new_objectives.insert(first_solution);
-                    new_objectives.push(first_solution);
-                    //insert_time += insert_start.elapsed();
-                }
-                if instruction.apply(second_solution) == y {
-                    //let insert_start = Instant::now();
-                    //new_objectives.insert(second_solution);
-                    new_objectives.push(second_solution);
-                    //insert_time += insert_start.elapsed();
-                }
-            }
-            //let objectives_clone_start = Instant::now();
-            //let new_objectives_set = FxHashSet::from_iter(new_objectives.into_iter());
-            new_objectives.sort_unstable();
-            new_objectives.dedup();
-            objectives.clone_from(&new_objectives);
-            //let objectives_clone_end = Instant::now();
-            //objectives = HashSet::from_iter(new_objectives.into_iter());
-            //eprintln!("instruction finished (condition). ");
-            //eprintln!("  total time: {}s", (objectives_clone_end - loop_start).as_secs_f64());
-            //eprintln!("  loop time:  {}s", (objectives_clone_start - objectives_loop_start).as_secs_f64());
-            //eprintln!("    apply time:  {}s", apply_time.as_secs_f64());
-            //eprintln!("    insert time: {}s", insert_time.as_secs_f64());
-            //eprintln!("  clone time: {}s", (objectives_clone_end - objectives_clone_start).as_secs_f64());
-        } else {
-            //let objectives_iter_start = Instant::now();
-            objectives = objectives.iter().map(|&x| instruction.apply_opposite(x)).collect();
-            //let objectives_iter_end = Instant::now();
-            //eprintln!("instruction finished (no condition). ");
-            //eprintln!("  total time: {}s", (objectives_iter_end - loop_start).as_secs_f64());
-            //eprintln!("   iter time: {}s", (objectives_iter_end - objectives_iter_start).as_secs_f64());
-        }
-
-        //bar.set_message(format!("{}", objectives.len()));
-    }
-
-    objectives.len() as i64
+    //recursive_solution(&instructions, 2026, 0) as i64
+    dfs_solution(&instructions)
 }
 
 //for instruction: acc = -acc + 4765 if acc < 2382
