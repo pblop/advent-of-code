@@ -217,19 +217,20 @@ fn recursive_solution(instructions: &Vec<Instruction>, y: i64, depth: usize) -> 
 }
 
 // this is bfs
+type BfsType = BTreeSet<i64>;
 fn bfs_solution(instructions: &Vec<Instruction>) -> i64 {
     //let mut objectives = FxHashSet::default();// HashSet::with_capacity_and_hasher(20_000_000, FxBuildHasher::default());
-    let mut objectives = Vec::with_capacity(50_000_000);
-    let mut new_objectives = Vec::with_capacity(50_000_000);
-    objectives.push(2026);
+    let mut objectives: BfsType = BTreeSet::new(); // Vec::with_capacity(50_000_000);
+    let mut new_objectives: BfsType = BTreeSet::new(); // Vec::with_capacity(50_000_000);
+    objectives.insert(2026);
 
     //let style = ProgressStyle::with_template("[{elapsed_precise}] {bar:40.cyan/blue} {pos:>7}/{len:7} {eta} {msg}").unwrap().progress_chars("##-");
     //let bar = ProgressBar::new(instructions.len() as u64).with_style(style);
     let mut i = 0;
     for instruction in instructions.iter().rev() {
         i += 1;
-        eprintln!("{i} => {:}", objectives.len());
-        eprintln!("{objectives:?}");
+        eprintln!("{i} => {}", objectives.len());
+        //eprintln!("{objectives:?}");
         //bar.inc(1);
         //let loop_start = Instant::now();
         //let mut new_objectives = FxHashSet::default(); //with_capacity_and_hasher(20_000_000, FxBuildHasher::default());
@@ -258,24 +259,24 @@ fn bfs_solution(instructions: &Vec<Instruction>) -> i64 {
                 //        .filter(|&&tentative_x | instruction.apply(tentative_x) == y)
                 //);
 
-                eprintln!("{instruction}=>obj: {y} => {first_solution}, {second_solution}");
+                //eprintln!("{instruction}=>obj: {y} => {first_solution}, {second_solution}");
                 if instruction.apply(first_solution) == y {
                     //let insert_start = Instant::now();
                     //new_objectives.insert(first_solution);
-                    new_objectives.push(first_solution);
+                    new_objectives.insert(first_solution);
                     //insert_time += insert_start.elapsed();
                 }
                 if instruction.apply(second_solution) == y {
                     //let insert_start = Instant::now();
                     //new_objectives.insert(second_solution);
-                    new_objectives.push(second_solution);
+                    new_objectives.insert(second_solution);
                     //insert_time += insert_start.elapsed();
                 }
             }
             //let objectives_clone_start = Instant::now();
             //let new_objectives_set = FxHashSet::from_iter(new_objectives.into_iter());
-            new_objectives.sort_unstable();
-            new_objectives.dedup();
+            //new_objectives.sort_unstable();
+            //new_objectives.dedup();
             objectives.clone_from(&new_objectives);
             //let objectives_clone_end = Instant::now();
             //objectives = HashSet::from_iter(new_objectives.into_iter());
@@ -450,7 +451,7 @@ fn solve_pt2(input_data: &str, args: &[String]) -> i64 {
     // let's do this in code.
     
     //recursive_solution(&instructions, 2026, 0) as i64
-    dfs_solution(&instructions)
+    bfs_solution(&instructions)
 }
 
 //for instruction: acc = -acc + 4765 if acc < 2382
