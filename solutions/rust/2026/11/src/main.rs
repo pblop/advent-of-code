@@ -247,18 +247,20 @@ fn solve_pt2(input_data: &str, args: &[String]) -> i64 {
     // i just noticed we can also have -y be negative. we have another 4 cases... :facepalm:
     // let's do this in code.
     
-    let mut objectives = FxHashSet::default();// HashSet::with_capacity_and_hasher(20_000_000, FxBuildHasher::default());
-    objectives.insert(2026);
+    //let mut objectives = FxHashSet::default();// HashSet::with_capacity_and_hasher(20_000_000, FxBuildHasher::default());
+    let mut objectives = Vec::with_capacity(50_000_000);
+    let mut new_objectives = Vec::with_capacity(50_000_000);
+    objectives.push(2026);
 
     //let style = ProgressStyle::with_template("[{elapsed_precise}] {bar:40.cyan/blue} {pos:>7}/{len:7} {eta} {msg}").unwrap().progress_chars("##-");
     //let bar = ProgressBar::new(instructions.len() as u64).with_style(style);
     let mut i = 0;
     for instruction in instructions.iter().rev() {
         i += 1;
-        eprintln!("{i}");
+        eprintln!("{i} => {:}", objectives.len());
         //bar.inc(1);
         //let loop_start = Instant::now();
-        let mut new_objectives = FxHashSet::default(); //with_capacity_and_hasher(20_000_000, FxBuildHasher::default());
+        //let mut new_objectives = FxHashSet::default(); //with_capacity_and_hasher(20_000_000, FxBuildHasher::default());
         if let Some(_) = instruction.condition {
             // instead of creating a new set, we clear the old one, this way we
             // prevent allocs when inserting.
@@ -286,16 +288,21 @@ fn solve_pt2(input_data: &str, args: &[String]) -> i64 {
 
                 if instruction.apply(first_solution) == y {
                     //let insert_start = Instant::now();
-                    new_objectives.insert(first_solution);
+                    //new_objectives.insert(first_solution);
+                    new_objectives.push(first_solution);
                     //insert_time += insert_start.elapsed();
                 }
                 if instruction.apply(second_solution) == y {
                     //let insert_start = Instant::now();
-                    new_objectives.insert(second_solution);
+                    //new_objectives.insert(second_solution);
+                    new_objectives.push(second_solution);
                     //insert_time += insert_start.elapsed();
                 }
             }
             //let objectives_clone_start = Instant::now();
+            //let new_objectives_set = FxHashSet::from_iter(new_objectives.into_iter());
+            new_objectives.sort_unstable();
+            new_objectives.dedup();
             objectives.clone_from(&new_objectives);
             //let objectives_clone_end = Instant::now();
             //objectives = HashSet::from_iter(new_objectives.into_iter());
