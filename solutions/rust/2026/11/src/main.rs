@@ -1,7 +1,7 @@
 mod rust_runner;
 
 use core::{fmt, num, slice};
-use std::{collections::{BTreeSet, HashSet}, sync::mpsc, thread, time::{Duration, Instant}};
+use std::{collections::{BTreeSet, HashSet}, sync::{Arc, Mutex, mpsc}, thread, time::{Duration, Instant}};
 
 use indicatif::{ProgressBar, ProgressIterator, ProgressStyle};
 use rust_runner::runner;
@@ -304,7 +304,7 @@ type PbfsType = Vec<i64>;
 fn pbfs_solution(instructions: &Vec<Instruction>) -> i64 {
     //let mut objectives = FxHashSet::default();// HashSet::with_capacity_and_hasher(20_000_000, FxBuildHasher::default());
     let mut objectives: PbfsType = Vec::new(); // Vec::with_capacity(50_000_000);
-    let mut new_objectives: PbfsType = Vec::new(); // Vec::with_capacity(50_000_000);
+    let mut new_objectives: Arc<Mutex<PbfsType>> = Arc::new(Mutex::new(Vec::new())); // Vec::with_capacity(50_000_000);
     objectives.push(2026);
 
     //let style = ProgressStyle::with_template("[{elapsed_precise}] {bar:40.cyan/blue} {pos:>7}/{len:7} {eta} {msg}").unwrap().progress_chars("##-");
@@ -312,7 +312,7 @@ fn pbfs_solution(instructions: &Vec<Instruction>) -> i64 {
     let mut i = 0;
     for instruction in instructions.iter().rev() {
         i += 1;
-        eprintln!("{i} => {}", objectives.len());
+        eprint!("{i} => {} => ", objectives.len());
         //eprintln!("{objectives:?}");
         //bar.inc(1);
         //let loop_start = Instant::now();
@@ -320,26 +320,28 @@ fn pbfs_solution(instructions: &Vec<Instruction>) -> i64 {
         if let Some(_) = instruction.condition {
             // instead of creating a new set, we clear the old one, this way we
             // prevent allocs when inserting.
-            new_objectives.clear();
+            //new_objectives.get_mut().unwrap().clear();
+            new_objectives.lock().unwrap().clear();
             //eprintln!("  objs: {objectives:?}");
             //let style2 = ProgressStyle::with_template("[{elapsed_precise}] {bar:40.cyan/blue} {pos:>7}/{len:7} {eta} objectives").unwrap().progress_chars("##-");
 
             //let mut apply_time = Duration::new(0, 0);
             //let mut insert_time = Duration::new(0, 0);
             //let objectives_loop_start = Instant::now();
-            const MAX_SPLITS: usize = 10;
+            const MAX_SPLITS: usize = 50;
             const MIN_ELEM_PER_SPLIT: usize = 10000;
             let num_splits = (objectives.len() / MIN_ELEM_PER_SPLIT).min(MAX_SPLITS).max(1);
             let elems_per_split = objectives.len() / num_splits;
 
             thread::scope(|s| {
-                let (tx, rx) = mpsc::channel();
+                //let (tx, rx) = mpsc::channel();
 
                 for spliti in 0..num_splits {
-                    let split_tx = tx.clone();
+                    //let split_tx = tx.clone();
                     let slice_start = spliti * elems_per_split;
                     let slice_end = if spliti == num_splits-1 {objectives.len()} else {(spliti+1)*elems_per_split};
                     let objectives_slice = &objectives[slice_start..slice_end];
+                    let new_objectives_ref = new_objectives.clone();
                     s.spawn(move || {
                         let mut thread_new_objectives = Vec::new();
 
@@ -359,25 +361,28 @@ fn pbfs_solution(instructions: &Vec<Instruction>) -> i64 {
                             }
                         }
 
-                        eprintln!("finished {spliti}, sending");
-                        split_tx.send(thread_new_objectives).unwrap();
-                        eprintln!("finished {spliti}, sent");
+                        eprint!("{spliti} ");
+                        new_objectives_ref.lock().unwrap().extend(thread_new_objectives);
+                        //split_tx.send(thread_new_objectives).unwrap();
                     });
                 }
 
-                drop(tx);
-                for received in &rx {
-                    eprintln!("received {}", received.len());
-                    new_objectives.extend(received.into_iter());
-                }
+                //drop(tx);
+                //for received in &rx {
+                //    eprintln!("received {}", received.len());
+                //    //new_objectives.extend(received.into_iter());
+                //}
             });
 
 
             //let objectives_clone_start = Instant::now();
             //let new_objectives_set = FxHashSet::from_iter(new_objectives.into_iter());
-            //new_objectives.sort_unstable();
-            //new_objectives.dedup();
-            objectives.clone_from(&new_objectives);
+            eprint!("| sorting...");
+            new_objectives.lock().unwrap().sort_unstable();
+            new_objectives.lock().unwrap().dedup();
+            eprint!(" cloning...");
+            objectives.clone_from(&new_objectives.lock().unwrap());
+            eprint!("  done");
             //let objectives_clone_end = Instant::now();
             //objectives = HashSet::from_iter(new_objectives.into_iter());
             //eprintln!("instruction finished (condition). ");
@@ -394,6 +399,8 @@ fn pbfs_solution(instructions: &Vec<Instruction>) -> i64 {
             //eprintln!("  total time: {}s", (objectives_iter_end - loop_start).as_secs_f64());
             //eprintln!("   iter time: {}s", (objectives_iter_end - objectives_iter_start).as_secs_f64());
         }
+
+        eprintln!("");
 
         //bar.set_message(format!("{}", objectives.len()));
     }
