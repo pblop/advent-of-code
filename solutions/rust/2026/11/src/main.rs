@@ -1,7 +1,7 @@
 mod rust_runner;
 
 use core::fmt;
-use std::{collections::HashSet, time::{Duration, Instant}};
+use std::{collections::{BTreeSet, HashSet}, time::{Duration, Instant}};
 
 use indicatif::{ProgressBar, ProgressIterator, ProgressStyle};
 use rust_runner::runner;
@@ -300,18 +300,20 @@ fn bfs_solution(instructions: &Vec<Instruction>) -> i64 {
 }
 
 // this is dfs i think
+type DfsInnerType = BTreeSet<i64>;
+type DfsType = Vec<DfsInnerType>;
 fn dfs_solution(instructions: &Vec<Instruction>) -> i64 {
     //let mut objectives = FxHashSet::default();// HashSet::with_capacity_and_hasher(20_000_000, FxBuildHasher::default());
-    let mut objectives: Vec<Vec<i64>> = vec![Vec::new(); instructions.len()+1];
+    let mut objectives: Vec<DfsInnerType> = vec![BTreeSet::new(); instructions.len()+1];
     let objlen = objectives.len();
-    objectives[0] = vec![2026];
+    objectives[0].insert(2026);
 
-    const MAX_BATCH_SIZE: i64 = 100;
+    const MAX_BATCH_SIZE: i64 = 1000;
     // sum of lengths of all objectives, but the last.
-    let calc_objective_lengths_sum = |obj: &Vec<Vec<i64>>| {
+    let calc_objective_lengths_sum = |obj: &DfsType| {
         obj[0..obj.len()-1].iter().fold(0, |acc, e| acc + e.len())
     };
-    let show_obj_lens = |obj: &Vec<Vec<i64>>| {
+    let show_obj_lens = |obj: &DfsType| {
         let mut total = 0;
         let mut partial = String::new();
         let mut first_num = true;
@@ -341,7 +343,10 @@ fn dfs_solution(instructions: &Vec<Instruction>) -> i64 {
             //eprintln!("  currently in {bi}: {} ({instruction})", bucket.len());
 
             let mut el_count = 0;
-            while el_count < MAX_BATCH_SIZE && let Some(y) = bucket.pop() {
+            //while el_count < MAX_BATCH_SIZE && let Some(y) = bucket.pop() {
+            while el_count < MAX_BATCH_SIZE && let Some(y) = bucket.iter().next().cloned() {
+                bucket.remove(&y);
+
                 //eprint!("    {y} => ");
                 if let Some(_) = instruction.condition {
                     let first_solution = instruction.apply_opposite(y);
@@ -351,24 +356,24 @@ fn dfs_solution(instructions: &Vec<Instruction>) -> i64 {
                         //eprint!("{first_solution} ");
                         //let insert_start = Instant::now();
                         //new_objectives.insert(first_solution);
-                        next_bucket.push(first_solution);
+                        next_bucket.insert(first_solution);
                         //insert_time += insert_start.elapsed();
                     }
                     if instruction.apply(second_solution) == y {
                         //eprint!("{second_solution}");
                         //let insert_start = Instant::now();
                         //new_objectives.insert(second_solution);
-                        next_bucket.push(second_solution);
+                        next_bucket.insert(second_solution);
                         //insert_time += insert_start.elapsed();
                     }
                 } else {
                     let solution = instruction.apply_opposite(y);
                     //eprint!("{solution}");
-                    next_bucket.push(solution);
+                    next_bucket.insert(solution);
                 }
                 //eprintln!();
-                next_bucket.sort_unstable();
-                next_bucket.dedup();
+                //next_bucket.sort_unstable();
+                //next_bucket.dedup();
                 el_count += 1;
             }
         }
