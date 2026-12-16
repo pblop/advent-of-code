@@ -1,7 +1,7 @@
 mod rust_runner;
 
-use core::fmt;
-use std::{collections::{BTreeSet, HashSet}, time::{Duration, Instant}};
+use core::{fmt, num, slice};
+use std::{collections::{BTreeSet, HashSet}, sync::mpsc, thread, time::{Duration, Instant}};
 
 use indicatif::{ProgressBar, ProgressIterator, ProgressStyle};
 use rust_runner::runner;
@@ -299,6 +299,108 @@ fn bfs_solution(instructions: &Vec<Instruction>) -> i64 {
     }
     objectives.len() as i64
 }
+// parallel bfs
+type PbfsType = Vec<i64>;
+fn pbfs_solution(instructions: &Vec<Instruction>) -> i64 {
+    //let mut objectives = FxHashSet::default();// HashSet::with_capacity_and_hasher(20_000_000, FxBuildHasher::default());
+    let mut objectives: PbfsType = Vec::new(); // Vec::with_capacity(50_000_000);
+    let mut new_objectives: PbfsType = Vec::new(); // Vec::with_capacity(50_000_000);
+    objectives.push(2026);
+
+    //let style = ProgressStyle::with_template("[{elapsed_precise}] {bar:40.cyan/blue} {pos:>7}/{len:7} {eta} {msg}").unwrap().progress_chars("##-");
+    //let bar = ProgressBar::new(instructions.len() as u64).with_style(style);
+    let mut i = 0;
+    for instruction in instructions.iter().rev() {
+        i += 1;
+        eprintln!("{i} => {}", objectives.len());
+        //eprintln!("{objectives:?}");
+        //bar.inc(1);
+        //let loop_start = Instant::now();
+        //let mut new_objectives = FxHashSet::default(); //with_capacity_and_hasher(20_000_000, FxBuildHasher::default());
+        if let Some(_) = instruction.condition {
+            // instead of creating a new set, we clear the old one, this way we
+            // prevent allocs when inserting.
+            new_objectives.clear();
+            //eprintln!("  objs: {objectives:?}");
+            //let style2 = ProgressStyle::with_template("[{elapsed_precise}] {bar:40.cyan/blue} {pos:>7}/{len:7} {eta} objectives").unwrap().progress_chars("##-");
+
+            //let mut apply_time = Duration::new(0, 0);
+            //let mut insert_time = Duration::new(0, 0);
+            //let objectives_loop_start = Instant::now();
+            const MAX_SPLITS: usize = 10;
+            const MIN_ELEM_PER_SPLIT: usize = 10000;
+            let num_splits = (objectives.len() / MIN_ELEM_PER_SPLIT).min(MAX_SPLITS).max(1);
+            let elems_per_split = objectives.len() / num_splits;
+
+            thread::scope(|s| {
+                let (tx, rx) = mpsc::channel();
+
+                for spliti in 0..num_splits {
+                    let split_tx = tx.clone();
+                    let slice_start = spliti * elems_per_split;
+                    let slice_end = if spliti == num_splits-1 {objectives.len()} else {(spliti+1)*elems_per_split};
+                    let objectives_slice = &objectives[slice_start..slice_end];
+                    s.spawn(move || {
+                        let mut thread_new_objectives = Vec::new();
+
+                        for &y in objectives_slice.iter()/*.progress_with_style(style2)*/ {
+                            // we need to check whether the objective could've come from this or not.
+                            //NOTE: i've abandoned this analytical approach... now i'm brute-forcing this 
+                            //part by checking the xs the other way around.
+
+                            let first_solution = instruction.apply_opposite(y);
+                            let second_solution = y;
+
+                            if instruction.apply(first_solution) == y {
+                                thread_new_objectives.push(first_solution);
+                            }
+                            if instruction.apply(second_solution) == y {
+                                thread_new_objectives.push(second_solution);
+                            }
+                        }
+
+                        eprintln!("finished {spliti}, sending");
+                        split_tx.send(thread_new_objectives).unwrap();
+                        eprintln!("finished {spliti}, sent");
+                    });
+                }
+
+                drop(tx);
+                for received in &rx {
+                    eprintln!("received {}", received.len());
+                    new_objectives.extend(received.into_iter());
+                }
+            });
+
+
+            //let objectives_clone_start = Instant::now();
+            //let new_objectives_set = FxHashSet::from_iter(new_objectives.into_iter());
+            //new_objectives.sort_unstable();
+            //new_objectives.dedup();
+            objectives.clone_from(&new_objectives);
+            //let objectives_clone_end = Instant::now();
+            //objectives = HashSet::from_iter(new_objectives.into_iter());
+            //eprintln!("instruction finished (condition). ");
+            //eprintln!("  total time: {}s", (objectives_clone_end - loop_start).as_secs_f64());
+            //eprintln!("  loop time:  {}s", (objectives_clone_start - objectives_loop_start).as_secs_f64());
+            //eprintln!("    apply time:  {}s", apply_time.as_secs_f64());
+            //eprintln!("    insert time: {}s", insert_time.as_secs_f64());
+            //eprintln!("  clone time: {}s", (objectives_clone_end - objectives_clone_start).as_secs_f64());
+        } else {
+            //let objectives_iter_start = Instant::now();
+            objectives = objectives.iter().map(|&x| instruction.apply_opposite(x)).collect();
+            //let objectives_iter_end = Instant::now();
+            //eprintln!("instruction finished (no condition). ");
+            //eprintln!("  total time: {}s", (objectives_iter_end - loop_start).as_secs_f64());
+            //eprintln!("   iter time: {}s", (objectives_iter_end - objectives_iter_start).as_secs_f64());
+        }
+
+        //bar.set_message(format!("{}", objectives.len()));
+    }
+    objectives.len() as i64
+}
+
+
 
 // this is dfs i think
 type DfsInnerType = BTreeSet<i64>;
@@ -309,7 +411,7 @@ fn dfs_solution(instructions: &Vec<Instruction>) -> i64 {
     let objlen = objectives.len();
     objectives[0].insert(2026);
 
-    const MAX_BATCH_SIZE: i64 = 1000;
+    const MAX_BATCH_SIZE: i64 = 10000;
     // sum of lengths of all objectives, but the last.
     let calc_objective_lengths_sum = |obj: &DfsType| {
         obj[0..obj.len()-1].iter().fold(0, |acc, e| acc + e.len())
@@ -451,7 +553,8 @@ fn solve_pt2(input_data: &str, args: &[String]) -> i64 {
     // let's do this in code.
     
     //recursive_solution(&instructions, 2026, 0) as i64
-    bfs_solution(&instructions)
+    //dfs_solution(&instructions)
+    pbfs_solution(&instructions)
 }
 
 //for instruction: acc = -acc + 4765 if acc < 2382
