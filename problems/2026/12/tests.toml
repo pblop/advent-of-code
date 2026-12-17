@@ -1,0 +1,9 @@
+[test_01]
+  part = 1
+  input = """"""
+  expected = 0
+
+  [test_02]
+  part = 2
+  input = """"""
+  expected = 0 
