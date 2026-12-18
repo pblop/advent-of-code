@@ -35,43 +35,9 @@ pub fn bfs_solution(instructions: &Vec<Instruction>) -> i64 {
                 //NOTE: i've abandoned this analytical approach... now i'm brute-forcing this 
                 //part by checking the xs the other way around.
 
-                //let application_start = Instant::now();
-                let first_solution = instruction.apply_opposite_nocond(y);
-                let second_solution = y;
-                //apply_time += application_start.elapsed();
-
-                //new_objectives.extend(
-                //    vec![first_solution, second_solution].iter()
-                //        .filter(|&&tentative_x | instruction.apply(tentative_x) == y)
-                //);
-
                 //eprintln!("{instruction}=>obj: {y} => {first_solution}, {second_solution}");
                 let my_opposites = instruction.apply_opposite(y);
-                eprint!("  {y} => ");
-                let is_first_solution_ok = instruction.apply(first_solution) == y;
-                let is_second_solution_ok = instruction.apply(second_solution) == y;
-                if is_first_solution_ok {
-                    //let insert_start = Instant::now();
-                    //new_objectives.insert(first_solution);
-                    new_objectives.insert(first_solution);
-                    //insert_time += insert_start.elapsed();
-                    eprint!("{first_solution}, ");
-                }
-                if is_second_solution_ok {
-                    //let insert_start = Instant::now();
-                    //new_objectives.insert(second_solution);
-                    new_objectives.insert(second_solution);
-                    //insert_time += insert_start.elapsed();
-                    eprint!("{second_solution}");
-                }
-                eprintln!(" | {my_opposites:?}");
-                assert_eq!(is_first_solution_ok as usize + is_second_solution_ok as usize, my_opposites.len(), "solutions don't match");
-                if is_first_solution_ok {
-                    assert!(my_opposites.contains(&first_solution), "first solution not in my_opposites");
-                }
-                if is_second_solution_ok {
-                    assert!(my_opposites.contains(&second_solution), "second solution not in my_opposites");
-                }
+                new_objectives.extend(my_opposites.into_iter());
             }
             //let objectives_clone_start = Instant::now();
             //let new_objectives_set = FxHashSet::from_iter(new_objectives.into_iter());
@@ -95,7 +61,7 @@ pub fn bfs_solution(instructions: &Vec<Instruction>) -> i64 {
             //eprintln!("   iter time: {}s", (objectives_iter_end - objectives_iter_start).as_secs_f64());
         }
 
-        eprintln!("  res: {objectives:?}");
+        //eprintln!("  res: {objectives:?}");
 
         //bar.set_message(format!("{}", objectives.len()));
     }

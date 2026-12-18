@@ -11,7 +11,7 @@ use indicatif::{ProgressBar, ProgressIterator, ProgressStyle};
 use rust_runner::runner;
 use rustc_hash::{FxBuildHasher, FxHashSet};
 
-use crate::bfs::bfs_solution;
+use crate::{bfs::bfs_solution, ranges::bfs_ranges};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 enum Comparison {
@@ -317,10 +317,10 @@ fn solve_pt2(input_data: &str, args: &[String]) -> i64 {
     // let's do this in code.
     
     //recursive_solution(&instructions, 2026, 0) as i64
-    bfs_solution(&instructions)
+    //bfs_solution(&instructions)
     //dfs_solution(&instructions)
     //pbfs_solution(&instructions)
-    //bfs_ranges(&instructions)
+    bfs_ranges(&instructions)
 }
 
 //for instruction: acc = -acc + 4765 if acc < 2382
